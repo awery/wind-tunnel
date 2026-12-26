@@ -192,13 +192,17 @@ export function buildCar(): THREE.Group {
   windows.push(screen(-0.82, 0.02, 0.05), screen(1.72, 1.98, 0.06));
   car.add(mesh(windows, glass));
 
-  // the wells are black inside
+  // the wells are black inside, down to the sill
   const wells: THREE.BufferGeometry[] = [];
   for (const x of [WHEEL.front, WHEEL.rear])
     for (const s of [1, -1]) {
+      const r = ARCH - 0.004;
       const depth = half(x) - WELL - 0.03;
-      wells.push(new THREE.CylinderGeometry(ARCH - 0.004, ARCH - 0.004, depth, 40, 1, true).rotateX(Math.PI / 2).translate(x, WHEEL.r, s * (WELL + depth / 2)));
-      wells.push(drum([x, WHEEL.r, s * (WELL + 0.006)], ARCH - 0.004, 0.01, 40));
+      const from = Math.acos((WHEEL.r - sill(x)) / r);
+      const arc = 2 * (Math.PI - from);
+      wells.push(new THREE.CylinderGeometry(r, r, depth, 40, 1, true, from, arc).rotateX(Math.PI / 2).translate(x, WHEEL.r, s * (WELL + depth / 2)));
+      const wall = new THREE.Shape().absarc(0, 0, r, from - Math.PI / 2, from - Math.PI / 2 + arc, false);
+      wells.push(new THREE.ExtrudeGeometry(wall, { depth: 0.01, bevelEnabled: false, curveSegments: 40 }).translate(x, WHEEL.r, s * (WELL + 0.006) - 0.005));
     }
   const lining = paint(0x0c0d0f, 1);
   lining.side = THREE.DoubleSide;

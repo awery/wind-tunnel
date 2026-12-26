@@ -1,6 +1,5 @@
-import { ellipse, type Loop, naca, type Point } from '../shapes/outline';
-import { areaOf, moved, scaled } from '../shapes/outline';
-import { h } from './dom';
+import { areaOf, distanceAt, ellipse, extentOf, type Loop, moved, naca, type Point, scaled } from '../shapes/outline';
+import { h, setText } from './dom';
 
 const W = 640;
 const H = 380;
@@ -40,26 +39,95 @@ export function steady(points: readonly Point[], times = 3): Point[] {
   return p;
 }
 
-/** Bring what was drawn to a length of 1 m, with its middle at the origin. The page counts downwards, the tunnel up. */
+/**
+ * Bring what was drawn to a length of 1 m, with its middle at the origin. The page counts downwards, the tunnel up.
+ * All loops come out anticlockwise, whichever way they were drawn.
+ */
 export function fitted(loops: readonly Loop[]): Loop[] {
-  let [x0, x1, y0, y1] = [Infinity, -Infinity, Infinity, -Infinity];
-  for (const l of loops)
-    for (const [x, y] of l) {
-      [x0, x1] = [Math.min(x0, x), Math.max(x1, x)];
-      [y0, y1] = [Math.min(y0, y), Math.max(y1, y)];
-    }
+  const { x0, x1, y0, y1 } = extentOf(loops);
   // something tall is brought to a height that leaves the air a way past
   const k = 1 / Math.max(x1 - x0, (y1 - y0) / 0.7);
-  return loops.map((l) => l.map(([x, y]) => [(x - (x0 + x1) / 2) * k, -(y - (y0 + y1) / 2) * k] as const));
+  return loops.map((l) => {
+    const out = l.map(([x, y]) => [(x - (x0 + x1) / 2) * k, -(y - (y0 + y1) / 2) * k] as const);
+    return areaOf(out) < 0 ? out.reverse() : out;
+  });
 }
 
-export function lastDrawing(): Loop[] | null {
+/** How much of the page an outline covers, square pixels. Where a line crosses itself, what is on either side counts. */
+export function covered(loop: Loop): number {
+  const step = 6;
+  const { x0, x1, y0, y1 } = extentOf([loop]);
+  let n = 0;
+  for (let y = y0 + step / 2; y < y1; y += step) for (let x = x0 + step / 2; x < x1; x += step) if (distanceAt([loop], x, y) < 0) n++;
+  return n * step * step;
+}
+
+/**
+ * What was drawn on one side of the line `y = middle`, and its mirror image on the other. The side on which more
+ * was drawn is kept. A part that touches the line becomes one with its image; one that does not makes a pair.
+ */
+export function mirrored(line: readonly Point[], middle: number): Loop[] {
+  const l = [...line];
+  const [first, last] = [l[0], l[l.length - 1]];
+  // a line that was meant to run from the middle to the middle, and just missed it
+  if (Math.abs(first[0] - last[0]) > 40) {
+    if (Math.abs(first[1] - middle) < 16) l.unshift([first[0], middle]);
+    if (Math.abs(last[1] - middle) < 16) l.push([last[0], middle]);
+  }
+  const flip = ([x, y]: Point): Point => [x, 2 * middle - y];
+  const half = (over: readonly Point[]): Loop[] => {
+    const start = over.findIndex(([, y]) => y >= middle);
+    if (start < 0) return [over, over.map(flip)];
+    const loops: Loop[] = [];
+    let arc: Point[] = [];
+    for (let i = 0; i < over.length; i++) {
+      const p = over[(start + i) % over.length];
+      const q = over[(start + i + 1) % over.length];
+      const [a, b] = [middle - p[1], middle - q[1]];
+      if (a > 0) arc.push(p);
+      if (a > 0 !== b > 0) arc.push([p[0] + ((q[0] - p[0]) * a) / (a - b), middle]);
+      if (a > 0 && b <= 0) {
+        if (arc.length > 2) loops.push([...arc, ...arc.slice(1, -1).map(flip).reverse()]);
+        arc = [];
+      }
+    }
+    // a hollow that has closed all round is as good as solid: no air gets in
+    return loops.filter((l) => !loops.some((o) => o !== l && distanceAt([o], ...l[1]) < 0));
+  };
+  const sizes = (loops: Loop[]) => loops.reduce((sum, v) => sum + Math.abs(areaOf(v)), 0);
+  const [up, down] = [half(l), half(l.map(flip))];
+  return sizes(up) >= sizes(down) ? up : down;
+}
+
+/** The drawing in this text, if it holds one that can stand in the tunnel. */
+export function drawingIn(text: string | null): Loop[] | null {
   try {
-    const l = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Loop[] | null;
-    return Array.isArray(l) && l.length && l.every((p) => Array.isArray(p) && p.length > 2) ? l : null;
+    const all = JSON.parse(text ?? 'null') as unknown;
+    const isPoint = (p: unknown) => Array.isArray(p) && p.length === 2 && p.every((v) => typeof v === 'number' && Number.isFinite(v));
+    if (!Array.isArray(all) || !all.length || !all.every((l) => Array.isArray(l) && l.length > 2 && l.every(isPoint))) return null;
+    const { x0, x1, y0, y1 } = extentOf(all as Loop[]);
+    const [long, tall] = [x1 - x0, y1 - y0];
+    // a drawing is always 1 m long, or 0.7 m high: anything else was not made by the pad
+    const fits = Math.abs(Math.max(long, tall / 0.7) - 1) < 0.01 && Math.max(-x0, x1, -y0, y1) < 0.51;
+    return fits && long > 0.005 && tall > 0.005 ? (all as Loop[]) : null;
   } catch {
     return null;
   }
+}
+
+/** the drawing made last, also where nothing can be stored */
+let latest: Loop[] | null = null;
+
+export function lastDrawing(): Loop[] | null {
+  if (latest) return latest;
+  try {
+    const text = localStorage.getItem(KEY);
+    latest = drawingIn(text);
+    if (text !== null && !latest) localStorage.removeItem(KEY);
+  } catch {
+    // not allowed
+  }
+  return latest;
 }
 
 const onPage = (loop: Loop, size: number): Loop => moved(scaled(loop, size), W / 2, H / 2).map(([x, y]) => [x, H - y] as const);
@@ -73,12 +141,15 @@ const STARTS: [string, () => Loop[]][] = [
 /** A sheet of paper to draw a shape on. Calls back with the loops, in metres. */
 export class Pad {
   readonly el: HTMLDialogElement;
-  private readonly canvas = h('canvas', { class: 'pad-paper', attrs: { width: String(W * 2), height: String(H * 2), 'aria-label': 'Drawing area' } });
+  private readonly canvas = h('canvas', { class: 'pad-paper', attrs: { width: String(W * 2), height: String(H * 2), role: 'img', 'aria-label': 'Drawing area' } });
   private readonly g = this.canvas.getContext('2d')!;
   private readonly use: HTMLButtonElement;
-  private readonly note = h('p', { class: 'pad-note' });
-  private loops: Loop[] = [];
+  private readonly note = h('p', { class: 'pad-note', attrs: { role: 'status' } });
+  /** what each stroke has added */
+  private parts: Loop[][] = [];
   private line: Point[] | null = null;
+  /** the finger or pen that is drawing */
+  private by: number | null = null;
   private mirror = false;
 
   constructor(done: (loops: Loop[]) => void) {
@@ -87,7 +158,8 @@ export class Pad {
       text: 'Put it in the tunnel',
       on: {
         click: () => {
-          const out = fitted(this.loops.map((l) => steady(even(l, 180))));
+          const out = fitted(this.parts.flat().map((l) => steady(even(l, 180))));
+          latest = out;
           try {
             localStorage.setItem(KEY, JSON.stringify(out.map((l) => l.map((p) => p.map((v) => +v.toFixed(4))))));
           } catch {
@@ -98,7 +170,7 @@ export class Pad {
         },
       },
     });
-    const box = h('input', { attrs: { type: 'checkbox' }, on: { change: () => ((this.mirror = box.checked), this.draw()) } });
+    const box = h('input', { attrs: { type: 'checkbox' }, on: { change: () => (this.mirror = box.checked) } });
     this.el = h(
       'dialog',
       { class: 'pad', attrs: { 'aria-label': 'Draw your own shape' } },
@@ -110,11 +182,11 @@ export class Pad {
         'div',
         { class: 'pad-foot' },
         h('span', { class: 'quiet', text: 'Start from' }),
-        ...STARTS.map(([name, make]) => h('button', { class: 'button', text: name, on: { click: () => ((this.loops = make()), this.draw()) } })),
+        ...STARTS.map(([name, make]) => h('button', { class: 'button', text: name, on: { click: () => this.put([make()]) } })),
         h('label', { class: 'check' }, box, 'Same above and below'),
         h('span', { class: 'spacer' }),
-        h('button', { class: 'button', text: 'Undo', on: { click: () => (this.loops.pop(), this.draw()) } }),
-        h('button', { class: 'button', text: 'Clear', on: { click: () => ((this.loops = []), this.draw()) } }),
+        h('button', { class: 'button', text: 'Undo', on: { click: () => this.put(this.parts.slice(0, -1)) } }),
+        h('button', { class: 'button', text: 'Clear', on: { click: () => this.put([]) } }),
         this.use,
       ),
     );
@@ -123,39 +195,45 @@ export class Pad {
       return [Math.min(W - 4, Math.max(4, ((e.clientX - r.left) / r.width) * W)), Math.min(H - 4, Math.max(4, ((e.clientY - r.top) / r.height) * H))];
     };
     this.canvas.addEventListener('pointerdown', (e) => {
+      // one line at a time: a second finger or the ball of the hand is not a pen
+      if (this.line) return;
       this.canvas.setPointerCapture(e.pointerId);
+      this.by = e.pointerId;
       this.line = [at(e)];
+      this.say('');
       this.draw();
     });
     this.canvas.addEventListener('pointermove', (e) => {
-      if (!this.line) return;
+      if (!this.line || e.pointerId !== this.by) return;
       const p = at(e);
       const q = this.line[this.line.length - 1];
       if (Math.hypot(p[0] - q[0], p[1] - q[1]) > 2) this.line.push(p);
       this.draw();
     });
-    const end = () => {
-      const l = this.line;
-      this.line = null;
-      if (l && l.length > 5) {
-        const loop = this.mirror ? this.mirrored(l) : l;
-        if (Math.abs(areaOf(loop)) > 500) this.loops.push(loop);
-        else this.say('That one was too small or too thin to hold any air back. Try a larger outline.');
-      }
-      this.draw();
-    };
-    this.canvas.addEventListener('pointerup', end);
-    this.canvas.addEventListener('pointercancel', end);
+    this.canvas.addEventListener('pointerup', (e) => e.pointerId === this.by && this.end(true));
+    this.canvas.addEventListener('pointercancel', (e) => e.pointerId === this.by && this.end(false));
   }
 
-  private mirrored(l: Point[]): Loop {
-    // the upper half of what was drawn, and the same below the middle line
-    const up = l.map(([x, y]) => [x, Math.min(H / 2, y > H / 2 ? H - y : y)] as Point);
-    return [...up, ...up.map(([x, y]) => [x, H - y] as Point).reverse()];
+  /** The line is finished, or was broken off by the browser. */
+  private end(whole: boolean): void {
+    const l = this.line;
+    this.line = this.by = null;
+    if (l && whole) {
+      const loops = (l.length < 3 ? [] : this.mirror ? mirrored(l, H / 2) : [l]).filter((v) => covered(v) > 400);
+      if (loops.length) return this.put([...this.parts, loops]);
+      this.say(l.length < 6 ? 'That was only a dot. Keep the button or your finger down while you draw round the shape.' : 'That one is too small or too thin to hold any air back. Try a larger outline.');
+    }
+    this.draw();
+  }
+
+  private put(parts: Loop[][]): void {
+    this.parts = parts;
+    this.say('');
+    this.draw();
   }
 
   private say(text: string): void {
-    this.note.textContent = text;
+    setText(this.note, text);
   }
 
   open(): void {
@@ -207,7 +285,7 @@ export class Pad {
     };
     g.lineWidth = 2;
     g.lineJoin = 'round';
-    for (const l of this.loops) {
+    for (const l of this.parts.flat()) {
       path(l, true);
       g.fillStyle = '#cfd5dc';
       g.fill();
@@ -218,13 +296,15 @@ export class Pad {
       g.strokeStyle = '#5aa6f5';
       path(this.line, false);
       g.stroke();
-      if (this.mirror) {
-        path(this.mirrored(this.line), true);
+      if (this.mirror && this.line.length > 2) {
         g.setLineDash([4, 5]);
-        g.stroke();
+        for (const l of mirrored(this.line, H / 2)) {
+          path(l, true);
+          g.stroke();
+        }
         g.setLineDash([]);
       }
     }
-    this.use.disabled = this.loops.length === 0;
+    this.use.disabled = this.parts.length === 0;
   }
 }

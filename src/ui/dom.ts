@@ -45,8 +45,6 @@ export const ICONS = {
   play: 'M7 5l12 7-12 7z',
   pause: 'M8 5v14M16 5v14',
   reset: 'M4 12a8 8 0 108-8H7M7 4L4 7l3 3',
-  close: 'M6 6l12 12M18 6L6 18',
-  check: 'M5 12.5l4.5 4.5L19 7.5',
   panel: 'M4 5h16v14H4zM9 5v14',
   panelBottom: 'M4 5h16v14H4zM4 14h16',
   plus: 'M12 5v14M5 12h14',
@@ -59,6 +57,3 @@ export const ICONS = {
   gauge: 'M4 16a8 8 0 1116 0M12 16l4-5',
   eye: 'M3 12c5-8 13-8 18 0-5 8-13 8-18 0zM12 9.5a2.5 2.5 0 100 5 2.5 2.5 0 000-5z',
 };
-
-/** A phone, held either way. */
-export const SMALL_SCREEN = '(max-width: 760px), (max-height: 520px)';

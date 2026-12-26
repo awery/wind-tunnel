@@ -7,7 +7,7 @@ export const WHEEL = { r: 0.335, front: -0.5, rear: 0.5 };
 /** middle of the cranks */
 export const CRANK: V3 = [0.075, 0.27, 0];
 const ARM = 0.1725;
-/** centimetres that the feet stand off the middle */
+/** how far the feet stand off the middle, m */
 const PEDAL_Z = 0.115;
 const HIP: V3 = [0.255, 0.985, 0.075];
 const THIGH = 0.43;

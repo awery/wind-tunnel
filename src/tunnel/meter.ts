@@ -26,7 +26,8 @@ export class Meter {
   private changed = 0;
   private last = 0;
 
-  constructor(private readonly o: MeterOptions) {}
+  /** the window can change along with the shape's angle */
+  constructor(readonly o: MeterOptions) {}
 
   add(at: number, values: number[]): void {
     if (!values.every(Number.isFinite)) return;

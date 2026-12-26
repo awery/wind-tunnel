@@ -122,14 +122,12 @@ void main() {
   clear(): void {
     begin(this.gl);
     for (const s of this.sets) {
-      clearTarget(this.gl, s.target, 1);
-      this.gl.clearBufferfv(this.gl.COLOR, 0, [-1000, -1000, -1000, -1000]);
+      clearTarget(this.gl, s.target, [[-1000, -1000, -1000, -1000]]);
     }
   }
 
   carry(t: SolidTunnel, steps: number, style: SmokeStyle, rake: Rake): void {
-    this.points.visible = style !== 'off' && rake.at.length > 0;
-    if (!this.points.visible) return;
+    if (!rake.at.length) return;
     const { wind } = t.grid;
     const { nx, ny, nz } = t.box;
     rake.at.forEach(([y, z], i) => this.spots.set([y, z], i * 2));

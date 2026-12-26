@@ -43,7 +43,6 @@ function paintFloor(kind: Kind, length: number, width: number): THREE.CanvasText
     for (const z of [width / 2 - 1.75, width / 2 + 1.75]) g.fillRect(0, (z - 0.06) * mz, z > width / 2 ? w : w * 0.4, 0.12 * mz);
   } else if (kind === 'rails') {
     specks(9000, 1.5, 5, ['rgba(255,255,255,0.07)', 'rgba(0,0,0,0.2)', 'rgba(110,95,80,0.35)']);
-    g.fillStyle = '#6f6a63';
     for (let x = 0.15; x < length; x += 0.6) {
       g.fillStyle = `rgb(${105 + roll() * 14}, ${100 + roll() * 12}, ${94 + roll() * 10})`;
       g.fillRect(x * mx, (width / 2 - 1.25) * mz, 0.26 * mx, 2.5 * mz);
@@ -63,7 +62,7 @@ function paintFloor(kind: Kind, length: number, width: number): THREE.CanvasText
 }
 
 /** The floor of the tunnel, a belt that can run. Metres; the top is at y = 0. */
-export function buildGround(kind: Kind, x0: number, x1: number, width: number): { group: THREE.Group; run(road: number): void; dispose(): void } {
+export function buildGround(kind: Kind, x0: number, x1: number, width: number): { group: THREE.Group; run(road: number): void } {
   const group = new THREE.Group();
   const long = x1 - x0;
   const piece = kind === 'road' ? 9 : kind === 'rails' ? 9.6 : Math.max(6, width);
@@ -88,9 +87,5 @@ export function buildGround(kind: Kind, x0: number, x1: number, width: number): 
   return {
     group,
     run: (road) => (map.offset.x = -((road / piece) % 1)),
-    dispose() {
-      map.dispose();
-      group.traverse((o) => o instanceof THREE.Mesh && o.geometry.dispose());
-    },
   };
 }

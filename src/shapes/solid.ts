@@ -12,9 +12,9 @@ export interface Solid {
   step: number;
   /** corner of the box, m */
   origin: [number, number, number];
-  /** area seen from the front, m2 */
+  /** area seen from the front, m2; what `skirt` put under the floor does not count */
   frontal: number;
-  /** m3 */
+  /** m3, counted in the same way */
   volume: number;
 }
 
@@ -23,6 +23,8 @@ export const FINER = 3;
 const PAD = 6;
 /** Gaps up to twice this wide are closed, cells of the tunnel. */
 const CLOSED = 0.8;
+/** How thick a sheet has to be to hold the air wherever it lies between the cells, cells of the tunnel. */
+const HOLDS = 1.2;
 const FAR = 1e9;
 
 /** Squared distance along one line of samples, exact (Felzenszwalb and Huttenlocher). */
@@ -202,8 +204,7 @@ export function solidify(triangles: Float32Array, cell: number, skirt = 0): Soli
   fillHollows(full, size);
   if (skirt > 0) closeBelow(full, size, Math.round((skirt - origin[1]) / step));
 
-  // What is thinner than a cell: wires and rods are left out, for the grid would make them
-  // many times too thick; sheets, such as wings, are made just thick enough to hold the air.
+  // Wires and rods thinner than a cell are left out, for the grid would make them many times too thick.
   const depth = distances((i) => full[i] === 0, size);
   const core = distances((i) => depth[i] > FINER / 2, size);
   /** how many cubes are full up to `r` away on every side */
@@ -214,22 +215,13 @@ export function solidify(triangles: Float32Array, cell: number, skirt = 0): Soli
   };
   // Looking farther, a rod goes on in one direction and a sheet in two, so there is much more to
   // see of a sheet. All are judged before any is taken away.
-  const sheet = new Uint8Array(count);
   const rods: number[] = [];
-  let sheets = false;
   for (let i = 0; i < count; i++) {
     if (!full[i] || core[i] <= FINER / 2 + 0.5) continue;
     const near = crowd(i, 1);
-    if (near >= 7 && crowd(i, 2) >= 2 * near) {
-      sheet[i] = 1;
-      sheets = true;
-    } else rods.push(i);
+    if (near < 7 || crowd(i, 2) < 2 * near) rods.push(i);
   }
   for (const i of rods) full[i] = 0;
-  if (sheets) {
-    const near = distances((i) => sheet[i] === 1, size);
-    for (let i = 0; i < count; i++) if (near[i] <= 1.05) full[i] = 1;
-  }
 
   // Gaps too narrow for the grid to let any air through, such as those between a wheel and its
   // arch, are filled: the shape is grown by CLOSED and shrunk by as much again.
@@ -244,14 +236,72 @@ export function solidify(triangles: Float32Array, cell: number, skirt = 0): Soli
   // the surface goes through the outermost of the marked cubes, on average through their middle
   for (let i = 0; i < count; i++) data[i] = (full[i] ? 1 - inn[i] : out[i]) * step;
 
+  // A thin sheet, such as the tail of a wing, could lie between two cells, and neither would know of
+  // it. So the middle of whatever is too thin is found, and a sheet is given its thickness from there.
+  const least = (HOLDS * FINER) / 2;
+  const middle = new Uint8Array(count);
+  for (let i = 0; i < count; i++) {
+    if (!full[i] || inn[i] - 1 >= least) continue;
+    let deepest = true;
+    for (let z = -sz; z <= sz && deepest; z += sz) for (let y = -sy; y <= sy; y += sy) for (let x = -1; x <= 1; x++) if (inn[i + z + y + x] > inn[i] + 0.01) deepest = false;
+    if (deepest) middle[i] = 1;
+  }
+  /** whether the middle goes on in two directions from here, as that of a sheet does, and not in one like that of a rod */
+  const spreads = (i: number): boolean => {
+    const R = 3;
+    let n = 0;
+    const m = [0, 0, 0];
+    const q = [0, 0, 0, 0, 0, 0];
+    for (let z = -R; z <= R; z++)
+      for (let y = -R; y <= R; y++)
+        for (let x = -R; x <= R; x++) {
+          if (!middle[i + z * sz + y * sy + x]) continue;
+          n++;
+          [x, y, z].forEach((v, a) => (m[a] += v));
+          [x * x, y * y, z * z, x * y, y * z, x * z].forEach((v, a) => (q[a] += v));
+        }
+    const [mx, my, mz] = m.map((v) => v / n);
+    const [xx, yy, zz, xy, yz, xz] = q.map((v, a) => v / n - [mx * mx, my * my, mz * mz, mx * my, my * mz, mx * mz][a]);
+    // how evenly the spread is shared between directions: 0 for a line, 1/4 for a disc
+    return xx * yy + yy * zz + zz * xx - xy * xy - yz * yz - xz * xz > 0.14 * (xx + yy + zz) ** 2;
+  };
+  const reach = Math.ceil(least + 1);
+  for (let i = 0; i < count; i++) {
+    // it does no harm that some air slips past a rod
+    if (!middle[i] || !spreads(i)) continue;
+    // where the middle lies between two layers of cubes, both are marked: their mean is the place
+    let n = 0;
+    let [mx, my, mz] = [0, 0, 0];
+    for (let z = -1; z <= 1; z++)
+      for (let y = -1; y <= 1; y++)
+        for (let x = -1; x <= 1; x++)
+          if (middle[i + z * sz + y * sy + x]) {
+            n++;
+            mx += x;
+            my += y;
+            mz += z;
+          }
+    for (let z = -reach; z <= reach; z++)
+      for (let y = -reach; y <= reach; y++)
+        for (let x = -reach; x <= reach; x++) {
+          const k = i + z * sz + y * sy + x;
+          data[k] = Math.min(data[k], (Math.hypot(x - mx / n, y - my / n, z - mz / n) - least) * step);
+        }
+  }
+
+  // closed off below, the solid goes on under the floor, where there is no air to meet it
+  const floor = skirt > 0 ? Math.max(0, Math.round(-origin[1] / step)) : 0;
   let volume = 0;
-  for (let i = 0; i < count; i++) if (data[i] < 0) volume += step ** 3;
   let seen = 0;
   for (let k = 0; k < nz; k++)
-    for (let j = 0; j < ny; j++) {
+    for (let j = floor; j < ny; j++) {
       const row = (k * ny + j) * nx;
       let nearest = FAR;
-      for (let i = 0; i < nx; i++) nearest = Math.min(nearest, data[row + i]);
+      for (let i = 0; i < nx; i++) {
+        const d = data[row + i];
+        nearest = Math.min(nearest, d);
+        if (d < 0) volume += step ** 3;
+      }
       seen += Math.min(1, Math.max(0, 0.5 - nearest / step));
     }
   return { data, size, step, origin, frontal: seen * step * step, volume };

@@ -46,32 +46,42 @@ export function areaOf(loop: Loop): number {
   return a / 2;
 }
 
-/** Distance from a point to the nearest outline; negative inside any of the loops. */
-export function distanceAt(loops: readonly Loop[], x: number, y: number): number {
-  let best = Infinity;
-  let inside = false;
+/** Whether a point is inside any of the loops. */
+function insideAt(loops: readonly Loop[], x: number, y: number): boolean {
   for (const l of loops) {
     let turns = 0;
     for (let i = 0, j = l.length - 1; i < l.length; j = i++) {
       const [ax, ay] = l[j];
       const [bx, by] = l[i];
-      const ex = bx - ax;
-      const ey = by - ay;
-      const px = x - ax;
-      const py = y - ay;
-      const e2 = ex * ex + ey * ey;
-      const t = e2 > 0 ? Math.min(1, Math.max(0, (px * ex + py * ey) / e2)) : 0;
-      const dx = px - t * ex;
-      const dy = py - t * ey;
-      best = Math.min(best, dx * dx + dy * dy);
-      const side = ex * py - ey * px;
-      if (ay <= y) {
-        if (by > y && side > 0) turns++;
-      } else if (by <= y && side < 0) turns--;
+      if (ay <= y === by <= y) continue;
+      const side = (bx - ax) * (y - ay) - (by - ay) * (x - ax);
+      if (ay <= y && side > 0) turns++;
+      else if (ay > y && side < 0) turns--;
     }
-    if (turns !== 0) inside = true;
+    if (turns !== 0) return true;
   }
-  return (inside ? -1 : 1) * Math.sqrt(best);
+  return false;
+}
+
+type Edge = readonly [number, number, number, number];
+const edgesOf = (loops: readonly Loop[]): Edge[] => loops.flatMap((l) => l.map(([x, y], i): Edge => [x, y, ...l[(i + 1) % l.length]]));
+
+/** Square of the distance from a point to an edge. */
+function apart([ax, ay, bx, by]: Edge, x: number, y: number): number {
+  const ex = bx - ax;
+  const ey = by - ay;
+  const e2 = ex * ex + ey * ey;
+  const t = e2 > 0 ? Math.min(1, Math.max(0, ((x - ax) * ex + (y - ay) * ey) / e2)) : 0;
+  const dx = x - ax - t * ex;
+  const dy = y - ay - t * ey;
+  return dx * dx + dy * dy;
+}
+
+/** Distance from a point to the nearest outline; negative inside any of the loops. */
+export function distanceAt(loops: readonly Loop[], x: number, y: number): number {
+  let best = Infinity;
+  for (const e of edgesOf(loops)) best = Math.min(best, apart(e, x, y));
+  return (insideAt(loops, x, y) ? -1 : 1) * Math.sqrt(best);
 }
 
 /**
@@ -80,11 +90,26 @@ export function distanceAt(loops: readonly Loop[], x: number, y: number): number
  */
 export function distanceField(loops: readonly Loop[], reach: number, size: number): Float32Array {
   const out = new Float32Array(size * size);
-  for (let j = 0; j < size; j++)
-    for (let i = 0; i < size; i++) {
-      const x = ((i + 0.5) / size) * 2 - 1;
-      const y = ((j + 0.5) / size) * 2 - 1;
-      out[j * size + i] = distanceAt(loops, x * reach, y * reach) / reach;
+  const edges = edgesOf(loops);
+  const at = (i: number) => (((i + 0.5) / size) * 2 - 1) * reach;
+  // block by block: only edges about as near to its middle as the nearest one can be the nearest anywhere in it
+  const block = 16;
+  const half = (block / size) * reach * Math.SQRT2;
+  for (let j0 = 0; j0 < size; j0 += block)
+    for (let i0 = 0; i0 < size; i0 += block) {
+      const [mx, my] = [at(i0 + (block - 1) / 2), at(j0 + (block - 1) / 2)];
+      const far = edges.map((e) => Math.sqrt(apart(e, mx, my)));
+      const least = far.reduce((a, b) => Math.min(a, b), Infinity);
+      const near = edges.filter((_, k) => far[k] <= least + 2 * half);
+      // with no edge in the block, all of it is on the same side
+      const same = least > half ? insideAt(loops, mx, my) : null;
+      for (let j = j0; j < Math.min(size, j0 + block); j++)
+        for (let i = i0; i < Math.min(size, i0 + block); i++) {
+          const [x, y] = [at(i), at(j)];
+          let best = Infinity;
+          for (const e of near) best = Math.min(best, apart(e, x, y));
+          out[j * size + i] = ((same ?? insideAt(loops, x, y)) ? -Math.sqrt(best) : Math.sqrt(best)) / reach;
+        }
     }
   return out;
 }

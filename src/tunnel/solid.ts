@@ -1,10 +1,10 @@
 import { hush } from '../flow/flow2d';
-import { Flow3D, MAX_SPINNERS, type Spinner3D, THINNEST_3D } from '../flow/flow3d';
+import { discShare, Flow3D, MAX_SPINNERS, type Spinner3D, THINNEST_3D } from '../flow/flow3d';
 import { type GL, makeTexture, type Tex } from '../flow/gl';
 import { AIR, discPush, inOpenAir, type OnGrid, onGrid, propellerThrust } from '../physics';
 import type { Solid as SolidShape } from '../shapes/catalogue';
 import type { Model } from '../shapes/model';
-import type { Solid } from '../shapes/solid';
+import { distanceIn, type Solid } from '../shapes/solid';
 import { Meter } from './meter';
 import { creep, follow, type Reading, type Settings } from './settings';
 
@@ -56,21 +56,81 @@ export function boxFor(shape: SolidShape, model: Model, budget: number): Box {
   return { cell, nx, ny, nz, pivot: [-x0 / cell, -y0 / cell, nz / 2] };
 }
 
-let worker: Worker | null = null;
-let queue: Promise<unknown> = Promise.resolve();
+/** Where a cut across the wind shows the wake best, as a share of the length of the tunnel: a little way behind the shape. */
+export const wakeAt = (shape: SolidShape, box: Box): number => 1 - (0.8 * shape.room.back) / (box.nx * box.cell);
 
+let worker: Worker | null = null;
+/** gives up the job that is under way, if there is one */
+let giveUp: ((why: string) => void) | null = null;
+
+/**
+ * Turns a model into a solid without holding up the page. Only the latest call counts: one that is
+ * still under way when the next comes is given up, and fails.
+ */
 export function solidifyAside(triangles: Float32Array, cell: number, skirt?: number): Promise<Solid> {
-  const job = queue.then(
-    () =>
-      new Promise<Solid>((done, fail) => {
-        worker ??= new Worker(new URL('./solidify.worker.ts', import.meta.url), { type: 'module' });
-        worker.onmessage = (e: MessageEvent<Solid>) => done(e.data);
-        worker.onerror = (e) => fail(new Error(e.message));
-        worker.postMessage({ triangles, cell, skirt });
-      }),
-  );
-  queue = job.catch(() => {});
-  return job;
+  giveUp?.('another shape was asked for');
+  return new Promise<Solid>((done, fail) => {
+    // a worker that has failed, or is busy with something else, is of no more use
+    giveUp = (why) => {
+      worker?.terminate();
+      worker = giveUp = null;
+      fail(new Error(why));
+    };
+    worker ??= new Worker(new URL('./solidify.worker.ts', import.meta.url), { type: 'module' });
+    worker.onmessage = (e: MessageEvent<Solid>) => {
+      giveUp = null;
+      done(e.data);
+    };
+    worker.onerror = (e) => giveUp?.(e.message || 'the worker could not be loaded');
+    worker.onmessageerror = () => giveUp?.('what the worker sent back could not be read');
+    worker.postMessage({ triangles, cell, skirt });
+  });
+}
+
+/** Half the depth of the stretch of air that a propeller or a rotor pushes, cells. */
+const DISC_HALF = 1.25;
+
+/**
+ * How many cells' worth of push each disc has: next to the body and inside it there is none, and how many
+ * layers of cells a disc covers depends on how it lies between them. The same rules as in flow3d's geometry.
+ */
+export function discShares(discs: Model['turning'], solid: Solid, box: Box, turn: number[]): number[] {
+  const { cell, pivot, nx, ny, nz } = box;
+  /** from cells of the tunnel to metres in the model's axes */
+  const own = (x: number, y: number, z: number): [number, number, number] => {
+    const [dx, dy, dz] = [(x - pivot[0]) * cell, (y - pivot[1]) * cell, (z - pivot[2]) * cell];
+    return [0, 3, 6].map((c) => dx * turn[c] + dy * turn[c + 1] + dz * turn[c + 2]) as [number, number, number];
+  };
+  const low = solid.origin;
+  const high = low.map((v, a) => v + solid.size[a] * solid.step);
+  /** from a point to the body, cells; round the body there are always a few cells for which it is known */
+  const far = ([x, y, z]: [number, number, number]) => (x > low[0] && y > low[1] && z > low[2] && x < high[0] && y < high[1] && z < high[2] ? distanceIn(solid, x, y, z) / cell : 2);
+  /** whether neither this cell nor one next to it is in the body */
+  const free = (i: number, j: number, k: number): boolean => {
+    if (far(own(i, j, k)) >= 2) return true;
+    for (let z = -1; z <= 1; z++) for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) if (Math.abs(x) + Math.abs(y) + Math.abs(z) < 3 && far(own(i + x, j + y, k + z)) < -1e-3) return false;
+    return true;
+  };
+  const taken = new Set<number>();
+  return discs.map((d) => {
+    const c = [0, 1, 2].map((a) => pivot[a] + (d.at[0] * turn[a] + d.at[1] * turn[3 + a] + d.at[2] * turn[6 + a]) / cell);
+    const r = d.radius / cell + 2;
+    const from = c.map((v) => Math.max(0, Math.floor(v - r)));
+    const to = [nx, ny, nz].map((n, a) => Math.min(n, Math.ceil(c[a] + r)));
+    let sum = 0;
+    for (let k = from[2]; k < to[2]; k++)
+      for (let j = from[1]; j < to[1]; j++)
+        for (let i = from[0]; i < to[0]; i++) {
+          const p = own(i + 0.5, j + 0.5, k + 0.5).map((v, a) => (v - d.at[a]) / cell);
+          const [off, a, b] = d.kind === 'propeller' ? p : [p[1], p[0], p[2]];
+          const share = Math.abs(off) < DISC_HALF ? discShare(Math.hypot(a, b) / (d.radius / cell)) : 0;
+          const id = (k * ny + j) * nx + i;
+          if (share === 0 || taken.has(id) || !free(i + 0.5, j + 0.5, k + 0.5)) continue;
+          taken.add(id);
+          sum += share;
+        }
+    return sum;
+  });
 }
 
 /** From the model's axes to the tunnel's, column by column. Angles in degrees. */
@@ -101,6 +161,7 @@ export class SolidTunnel {
   private readonly asked = new Map<number, { at: number; wind: number }>();
   private wanted = '';
   private placed = '';
+  private shares: { angle: number; of: Map<Model['turning'][number], number> } | null = null;
   /** the step at which something last changed */
   private stirred = 0;
 
@@ -126,6 +187,7 @@ export class SolidTunnel {
     this.meter = new Meter({ settle: shape.settle, window: shape.window, count: 4 });
     this.now = { speed: start.speed, angle: start.angle, spin: start.spin, thick: start.thick, engine: start.engine, floor: start.ground ? 1 : 0 };
     this.grid = this.conditions();
+    this.flow.reset(this.grid.wind);
     this.place();
   }
 
@@ -137,6 +199,17 @@ export class SolidTunnel {
 
   get turn(): number[] {
     return turnOf(this.shape.angle?.axis, this.now.angle);
+  }
+
+  /** How many cells' worth of push a disc has at the angle the model is at. */
+  private shareOf(d: Model['turning'][number]): number {
+    const { angle } = this.now;
+    if (this.shares?.angle !== angle) {
+      const discs = this.turning.filter((t) => t.kind !== 'wheel');
+      const sums = discShares(discs, this.solid, this.box, this.turn);
+      this.shares = { angle, of: new Map(discs.map((t, i) => [t, sums[i]])) };
+    }
+    return this.shares.of.get(d) ?? 0;
   }
 
   private spinners(): Spinner3D[] {
@@ -156,8 +229,7 @@ export class SolidTunnel {
       const { speed } = this.now;
       const jet = Math.sqrt(speed * speed + (2 * thrust) / (AIR.density * Math.PI * d.radius * d.radius));
       this.gust = Math.max(this.gust, jet / speed / 1.9);
-      const half = 1.25;
-      return [{ kind: d.kind, at: cells(d.at), radius, half, value: Math.min(0.02, discPush(thrust, d.radius, this.now.speed, wind, 2 * half)) }];
+      return [{ kind: d.kind, at: cells(d.at), radius, half: DISC_HALF, value: Math.min(0.02, discPush(thrust, speed, wind, cell, this.shareOf(d))) }];
     });
   }
 
@@ -188,7 +260,7 @@ export class SolidTunnel {
   }
 
   advance(steps: number, dt: number, want: Settings): void {
-    const { now, shape } = this;
+    const { now } = this;
     const at = this.travelled;
     const floor = want.ground ? 1 : 0;
     const wanted = [want.speed, want.angle, want.spin, want.thick, want.engine, floor].join();
@@ -252,7 +324,7 @@ export class SolidTunnel {
   }
 
   reset(): void {
-    this.flow.reset();
+    this.flow.reset(this.grid.wind);
     this.meter.reset();
     this.asked.clear();
     this.travel = this.stirred = 0;

@@ -1,5 +1,5 @@
 import { along, num, PLANE, signed, STORED, tables } from './lattice';
-import { begin, clearTarget, type GL, makeTarget, makeTexture, Pass, Probe, Sorter, Summer, type Target, type Tex } from './gl';
+import { begin, clearTarget, type GL, makeTarget, makeTexture, NONE, Pass, Probe, Sorter, Summer, type Target, type Tex } from './gl';
 
 const { c: C, w: W } = PLANE;
 const N = C.length;
@@ -9,12 +9,10 @@ export const TOP_SPEED = 0.11;
 /** The thinnest air the grid can carry, cells squared per step. */
 export const THINNEST_2D = 0.0012;
 
-/** What a cell is, as kept in the second channel of the geometry. */
-export const KIND = { air: 0, near: 1, solid: 2 } as const;
-
 /** Reading the populations, and what comes back from a wall. Shared by the step and the force. */
 const COMMON = `#version 300 es
 precision highp float;
+precision highp sampler2D;
 precision highp int;
 uniform sampler2D f0, f1, f2, geo;
 uniform vec2 wind;
@@ -40,7 +38,7 @@ float arriving(int i, ivec2 p) {
 }
 
 /**
- * How fast the air slides along the wall next to p. At a high Reynolds number the layer of
+ * How much faster than the wall itself, which moves at the speed given, the air next to it at p goes. At a high Reynolds number the layer of
  * air held back by the wall is far thinner than a cell: all the grid can see of it is
  * air that goes past the wall almost unhindered. But that layer is slow, and where the pressure
  * rises steeply along the way it is the first to come to a stop: there the wall holds the air more,
@@ -185,7 +183,7 @@ void main() {
   // next to a wall there is no room for eddies
   float eddies = g.y > 0.5 ? 0.0 : smag;
   f[0] = amount(0, p);
-  vec2 slide = g.y > 0.5 ? sliding(p, vec2(0.0)) : vec2(0.0);
+  vec2 slide = g.y > 0.5 ? sliding(p, g.zw) : vec2(0.0);
   for (int i = 1; i < ${N}; i++) {
     vec4 there = g.y > 0.5 ? texelFetch(geo, clamp(p - C[i].xy, ivec2(0), SIZE - 1), 0) : vec4(1.0);
     f[i] = there.x < 0.0 ? returning(i, p, g.x, there, slide) : arriving(i, p);
@@ -193,12 +191,8 @@ void main() {
 ${SETTLE}
 }`;
 
-/**
- * The push of the air on the body, cell by cell: x, y, the turning moment about the pivot, and
- * x once more for what lies behind the dividing line alone.
- */
+/** The push of the air on the body, cell by cell; in the last channel x once more, for what lies behind the dividing line. */
 const FORCE = `${COMMON}
-uniform vec2 pivot;
 uniform float split;
 out vec4 o;
 void main() {
@@ -206,7 +200,7 @@ void main() {
   vec4 g = texelFetch(geo, p, 0);
   o = vec4(0.0);
   if (g.y < 0.5 || g.y > 1.5) return;
-  vec2 slide = sliding(p, vec2(0.0));
+  vec2 slide = sliding(p, g.zw);
   for (int i = 1; i < ${N}; i++) {
     vec4 wall = texelFetch(geo, clamp(p - C[i].xy, ivec2(0), SIZE - 1), 0);
     if (wall.x >= 0.0) continue;
@@ -216,14 +210,14 @@ void main() {
     float gone = amount(OPPOSITE[i], p) + even - 3.0 * W[i] * a;
     float back = returning(i, p, g.x, wall, slide) + even + 3.0 * W[i] * a;
     vec2 push = -c * (gone + back) - wall.zw * (gone - back);
-    vec2 arm = vec2(p) + 0.5 - pivot - c * g.x / (g.x - wall.x);
-    o += vec4(push, arm.x * push.y - arm.y * push.x, float(p.x) > split ? push.x : 0.0);
+    o += vec4(push, 0.0, float(p.x) > split ? push.x : 0.0);
   }
 }`;
 
 /** Lays the body on the grid: how far each cell is from its surface, what kind of cell it is and how the surface moves. */
 const GEOMETRY = `#version 300 es
 precision highp float;
+precision highp sampler2D;
 uniform sampler2D shape;
 uniform vec2 pivot;
 uniform float angle, reach, spin;
@@ -311,7 +305,6 @@ export class Flow2D {
   private slip = 0;
   private span = 0;
   private box: [number, number, number, number];
-  private pivot: [number, number] = [0, 0];
 
   constructor(
     private readonly gl: GL,
@@ -341,10 +334,11 @@ export class Flow2D {
     this.reset();
   }
 
-  /** Undisturbed air everywhere. */
-  reset(): void {
+  /** Undisturbed air everywhere, going at `wind`. */
+  reset(wind = this.wind): void {
     begin(this.gl);
-    for (const s of this.sets) clearTarget(this.gl, s.target, 3);
+    this.wind = wind;
+    for (const s of this.sets) clearTarget(this.gl, s.target, [NONE, NONE, [0, 0, wind, 0]]);
     this.steps = 0;
   }
 
@@ -352,7 +346,6 @@ export class Flow2D {
   place(body: Body2D): void {
     begin(this.gl);
     const { pivot, reach, angle, spin } = body;
-    this.pivot = pivot;
     this.split = body.split ?? 1e9;
     this.lay.use().set({ pivot, reach, angle, spin }).textures({ shape: body.distance });
     this.sorter.mark(() => this.lay.draw(this.geometryTarget));
@@ -392,9 +385,9 @@ export class Flow2D {
   private drawForce(): void {
     begin(this.gl);
     const [f0, f1, f2] = this.sets[this.now].tex;
-    clearTarget(this.gl, this.forceTarget, 1);
+    clearTarget(this.gl, this.forceTarget, [NONE]);
     this.sorter.only('special');
-    this.force.use().set({ wind: [this.wind, 0], slip: this.slip, span: this.span, pivot: this.pivot, split: this.split }).textures({ f0, f1, f2, geo: this.geometry }).draw(this.forceTarget, this.box);
+    this.force.use().set({ wind: [this.wind, 0], slip: this.slip, span: this.span, split: this.split }).textures({ f0, f1, f2, geo: this.geometry }).draw(this.forceTarget, this.box);
     this.sorter.done();
   }
 
@@ -404,8 +397,8 @@ export class Flow2D {
     this.summer.request(this.forceTex, this.steps);
   }
 
-  forces(give: (x: number, y: number, moment: number, second: number, step: number) => void): void {
-    this.summer.collect(([x, y, m, second], step) => give(x, y, m, second, step));
+  forces(give: (x: number, y: number, second: number, step: number) => void): void {
+    this.summer.collect(([x, y, , second], step) => give(x, y, second, step));
   }
 
   /** Ask for the state of one cell; it arrives through `probed` a little later. */
@@ -419,10 +412,10 @@ export class Flow2D {
   }
 
   /** The push at once, for tests. */
-  forceNow(): [number, number, number] {
+  forceNow(): [number, number] {
     this.drawForce();
-    const [x, y, m] = this.summer.now(this.forceTex);
-    return [x, y, m];
+    const [x, y] = this.summer.now(this.forceTex);
+    return [x, y];
   }
 
   /** The state of a rectangle of cells, for tests. */

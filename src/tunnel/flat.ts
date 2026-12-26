@@ -73,13 +73,16 @@ export class FlatTunnel {
     this.meter = new Meter({ settle: shape.settle, window: shape.window, count: 4 });
     this.now = { speed: start.speed, angle: start.angle, spin: start.spin, thick: start.thick };
     this.grid = this.conditions();
+    this.flow.reset(this.grid.wind);
     this.place(0);
   }
 
   private conditions(): OnGrid {
-    const { speed, thick } = this.now;
+    const { speed, thick, spin } = this.now;
     const s = this.shape;
-    return onGrid({ speed, fastest: s.speed.max, cell: 1 / this.scale, top: TOP_SPEED, thinnest: THINNEST_2D, thick, length: s.length, round: s.round });
+    // a surface that turns throws the air round faster than the wind: the grid has to leave room for that
+    const top = Math.min(TOP_SPEED, 0.22 / (2 + Math.abs(spin)));
+    return onGrid({ speed, fastest: s.speed.max, cell: 1 / this.scale, top, thinnest: THINNEST_2D, thick, length: s.length, round: s.round });
   }
 
   /** The angle the shape stands at, radians, anticlockwise. */
@@ -98,6 +101,11 @@ export class FlatTunnel {
    */
   private get nudge(): number {
     return this.shape.spin && this.shape.settle > 8 && this.now.spin === 0 && this.travelled < this.touched + 3 ? (0.4 * this.grid.wind) / (this.radius * this.scale) : 0;
+  }
+
+  /** Length of the shape along the wind, m, where that is not what the coefficients are based on. */
+  private get along(): number {
+    return Math.max(this.shape.length, this.shape.round);
   }
 
   private place(extra: number): void {
@@ -127,15 +135,17 @@ export class FlatTunnel {
     now.speed = follow(now.speed, want.speed, dt, 0.8);
     now.thick = follow(now.thick, want.thick, dt, 0.8, 1e-3);
     now.spin = follow(now.spin, want.spin, dt, 1.2, 1e-3);
-    if (now.speed !== want.speed || now.thick !== want.thick || now.spin !== want.spin || now.angle !== want.angle) this.change(at);
-    this.grid = this.conditions();
     if (now.spin === 0 && this.turned !== 0) {
       // back to where it stood, the shortest way
       const part = Math.PI * 2;
       this.turned -= Math.round(this.turned / part) * part;
     }
+    if (now.speed !== want.speed || now.thick !== want.thick || now.spin !== want.spin || now.angle !== want.angle || (now.spin === 0 && this.turned !== 0)) this.change(at);
+    this.grid = this.conditions();
+    const { stall } = shape;
+    this.meter.o.window = stall && Math.abs(want.angle) > stall.angle ? stall.window : shape.window;
 
-    const air = { wind: this.grid.wind, thickness: this.grid.thickness, slip: this.grid.slip, span: this.shape.length * this.scale };
+    const air = { wind: this.grid.wind, thickness: this.grid.thickness, slip: this.grid.slip, span: this.along * this.scale };
     // slowly enough that the surface does not sweep the air along faster than the wind
     const most = Math.min(0.03, 0.35 * this.grid.wind) / (this.radius * this.scale);
     let left = steps;
@@ -163,7 +173,7 @@ export class FlatTunnel {
 
     this.asked.set(this.flow.steps, { at: this.travelled, wind: this.grid.wind });
     this.flow.askForce();
-    this.flow.forces((x, y, _, second, step) => {
+    this.flow.forces((x, y, second, step) => {
       const how = this.asked.get(step);
       if (!how) return;
       for (const k of this.asked.keys()) if (k <= step) this.asked.delete(k);
@@ -189,7 +199,7 @@ export class FlatTunnel {
     const h = shape.tunnel;
     const { seen } = this;
     const wing = shape.round >= shape.length && this.now.spin === 0;
-    const { cd, cl } = inOpenAir((v[0] * shape.length) / seen, v[1], { blocked: seen / h, chord: wing ? shape.length / h : 0, filled: (0.74 * this.area) / (h * h) });
+    const { cd, cl } = inOpenAir((v[0] * shape.length) / seen, v[1], { blocked: seen / h, chord: wing ? this.along / h : 0, filled: (0.74 * this.area) / (h * h) });
     const drag = (cd * seen) / shape.length;
     return { drag, lift: cl, side: 0, second: v[0] !== 0 ? v[3] * (drag / v[0]) : 0 };
   }
@@ -211,7 +221,7 @@ export class FlatTunnel {
   }
 
   reset(): void {
-    this.flow.reset();
+    this.flow.reset(this.grid.wind);
     this.dye.clear();
     this.meter.reset();
     this.asked.clear();

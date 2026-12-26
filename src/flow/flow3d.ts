@@ -1,4 +1,4 @@
-import { begin, clearTarget, type GL, makeTarget, makeTexture, Pass, Probe, Sorter, Summer, type Target, type Tex } from './gl';
+import { begin, clearTarget, type GL, makeTarget, makeTexture, NONE, Pass, Probe, Sorter, Summer, type Target, type Tex } from './gl';
 import { along, num, signed, SPACE, STORED, tables } from './lattice';
 
 const { c: C, w: W } = SPACE;
@@ -16,6 +16,7 @@ export const MAX_SPINNERS = 14;
  */
 const COMMON = `#version 300 es
 precision highp float;
+precision highp sampler2D;
 precision highp int;
 uniform sampler2D f0, f1, f2, f3, f4, geo;
 uniform vec3 wind;
@@ -80,7 +81,10 @@ vec4 behind(ivec3 q) { return floored && q.y < 0 ? vec4(1.0) : geometry(q); }
 /** The surface of the body moves in its own plane of symmetry only: wheels turn, the rest stands. */
 vec3 surface(vec4 wall) { return turn * vec3(wall.zw, 0.0); }
 
-/** How fast the air slides along the wall next to p: see the flat tunnel. */
+/**
+ * How fast the air slides along the wall next to p, if that stands: see the flat tunnel. Here the wall does
+ * not hold the air more where the pressure rises, so a wing in this tunnel does not stall as it should.
+ */
 vec3 sliding(ivec3 p) {
   if (slip <= 0.0) return vec3(0.0);
   vec3 n = vec3(geometry(p + ivec3(1, 0, 0)).x - geometry(p - ivec3(1, 0, 0)).x,
@@ -131,7 +135,7 @@ float returning(int i, ivec3 p, float s, vec4 wall, vec3 slide, vec3 rolls) {
   float t = share(s, wall);
   // What stands lets the air slide. A wheel takes only a thin layer along with it, by the same rule: were it to
   // drag a whole cell of air down into the corner before the tyre, that would push like a snow plough.
-  vec3 v = !turns(wall) ? slide : floored ? slide + (1.0 - slip) * rolls : surface(wall);
+  vec3 v = !turns(wall) ? slide : slide + (1.0 - slip) * (floored ? rolls : surface(wall));
   float push = weight(t) * W[i] * dot(vec3(C[i]), v - wind);
   float back = amount(o, p);
   if (t < 0.5) {
@@ -284,6 +288,11 @@ void main() {
   o = vec4((wind + dj) / (1.0 + dr), dr);
 }`;
 
+/** The hub of a propeller or a rotor pushes nothing: its size, as a share of the radius. */
+const HUB = 0.12;
+/** The share of the push that falls to a cell of a disc, `r` being how far out it is, from 0 to 1 at the rim. */
+export const discShare = (r: number): number => (r > HUB && r < 1 ? 1 - r ** 4 : 0);
+
 const GEOMETRY = `#version 300 es
 precision highp float;
 precision highp sampler3D;
@@ -302,6 +311,7 @@ uniform vec4 spinHow[${MAX_SPINNERS}];
 out vec4 o;
 const ivec3 SIZE = ivec3(NX, NY, NZ);
 const int COLS = NCOLS;
+const float HUB = ${num(HUB)};
 vec3 b;
 float distanceTo(vec3 p) {
   b = (p - pivot) * turn;
@@ -347,7 +357,7 @@ void main() {
       // a disc that blows: backwards for a propeller, down for a rotor
       vec3 a = how.x < 1.5 ? d : d.yxz;
       float r = length(a.yz) / radius;
-      if (abs(a.x) < how.y && r < 1.0 && r > 0.12) { kind = 3.0; move = how.z * (1.0 - r * r * r * r) * (how.x < 1.5 ? vec2(1.0, 0.0) : vec2(0.0, -1.0)); }
+      if (abs(a.x) < how.y && r < 1.0 && r > HUB) { kind = 3.0; move = how.z * (1.0 - r * r * r * r) * (how.x < 1.5 ? vec2(1.0, 0.0) : vec2(0.0, -1.0)); }
     }
   }
   o = vec4(clamp(s, -60.0, 60.0), kind, move);
@@ -484,10 +494,13 @@ export class Flow3D {
     return { wind: [wind, 0, 0], slip, ground, floored: this.floored ? 1 : 0, turn: this.turn };
   }
 
-  reset(): void {
+  /** Undisturbed air everywhere, going at `wind`. */
+  reset(wind = this.air.wind): void {
     begin(this.gl);
-    for (const s of this.sets) clearTarget(this.gl, s.target, TEXTURES);
+    this.air = { ...this.air, wind };
+    for (const s of this.sets) clearTarget(this.gl, s.target, new Array(TEXTURES).fill(NONE));
     this.steps = 0;
+    this.refresh();
   }
 
   place(body: Body3D): void {
@@ -536,7 +549,7 @@ export class Flow3D {
 
   private drawForce(): void {
     begin(this.gl);
-    clearTarget(this.gl, this.forceTarget, 1);
+    clearTarget(this.gl, this.forceTarget, [NONE]);
     this.sorter.only('special');
     this.force.use().set({ ...this.common, split: this.split }).textures(this.f).draw(this.forceTarget);
     this.sorter.done();

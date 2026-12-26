@@ -5,9 +5,10 @@
 //   npm run models -- --list steam        what the model is made of, without exporting it
 //
 // Needs engine-workbench, baja-racer, block-breaker and fire-fighter next to this folder (or
-// in the folder named by REPOS). Only what they have committed is read, through a copy, and
-// nothing is written to them. The results are part of this project, so this is run only
-// when a vehicle has changed.
+// in the folder named by REPOS). Of them, only what they have committed is read, through a copy,
+// and nothing is written to them; engine-workbench has to be installed (npm install), as two of
+// its packages are used where they are. The results are part of this project, so this is run
+// only when a vehicle has changed.
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -25,6 +26,11 @@ const args = process.argv.slice(2);
 const list = args.includes('--list');
 const shots = args.find((a) => a.startsWith('--shots='))?.slice(8);
 const names = args.filter((a) => !a.startsWith('--'));
+const unknown = names.filter((n) => !(n in SOURCES));
+if (unknown.length) {
+  console.error(`No model called ${unknown.join(', ')}. There are: ${Object.keys(SOURCES).join(', ')}.`);
+  process.exit(1);
+}
 const wanted = names.length ? names : Object.keys(SOURCES);
 
 const copy = mkdtempSync(path.join(tmpdir(), 'wind-tunnel-models-'));

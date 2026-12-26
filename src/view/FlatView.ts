@@ -1,4 +1,5 @@
 import { begin, type GL, Pass } from '../flow/gl';
+import { rulerOf, type Units } from '../physics';
 import type { Loop } from '../shapes/outline';
 import type { FlatTunnel, Smoke } from '../tunnel/flat';
 import { DRAG, glslColour, LIFT, type Picture, PRESSURE_SPAN, RAMPS, SMOKE, SPEED_SPAN } from './paint';
@@ -42,6 +43,7 @@ export interface FlatLook {
   picture: Picture;
   smoke: Smoke;
   arrows: boolean;
+  units: Units;
 }
 
 /** Draws the flat tunnel: the air on the graphics card, and the shape and the marks on a sheet over it. */
@@ -55,7 +57,8 @@ export class FlatView {
   private readonly show: Pass;
   private readonly ink: CanvasRenderingContext2D;
   private drawnShape: readonly Loop[] | null = null;
-  private outline = new Path2D();
+  /** one path for each loop: they may overlap, and what lies in both is not a hole */
+  private outlines: Path2D[] = [];
   private lift = 0;
   private drag = 0;
 
@@ -152,11 +155,12 @@ export class FlatView {
     ink.clearRect(0, 0, w, h);
     if (this.drawnShape !== t.shape.loops) {
       this.drawnShape = t.shape.loops;
-      this.outline = new Path2D();
-      for (const l of t.shape.loops) {
-        l.forEach(([x, y], i) => (i ? this.outline.lineTo(x, y) : this.outline.moveTo(x, y)));
-        this.outline.closePath();
-      }
+      this.outlines = t.shape.loops.map((l) => {
+        const path = new Path2D();
+        l.forEach(([x, y], i) => (i ? path.lineTo(x, y) : path.moveTo(x, y)));
+        path.closePath();
+        return path;
+      });
     }
     const [px, py] = this.toView(t, t.pivot[0], t.pivot[1], w, h);
     const m = t.scale / this.perPixel(t, w, h);
@@ -166,10 +170,11 @@ export class FlatView {
     ink.rotate(t.angle);
     ink.fillStyle = '#cfd5dc';
     ink.strokeStyle = '#0f1012';
-    ink.lineWidth = 1.5 / m;
+    ink.lineWidth = 2 / m;
     ink.lineJoin = 'round';
-    ink.fill(this.outline);
-    ink.stroke(this.outline);
+    // the edges first, so that none is seen where two loops overlap
+    for (const path of this.outlines) ink.stroke(path);
+    for (const path of this.outlines) ink.fill(path);
     if (t.now.spin !== 0) {
       // a mark that shows it turning
       const r = t.shape.length * 0.5;
@@ -184,7 +189,7 @@ export class FlatView {
     }
     ink.restore();
 
-    this.ruler(t, m, w, h);
+    this.ruler(m, look.units, w, h);
     const r = t.reading();
     if (!r || !look.arrows) return;
     // they follow slowly, for a force that swings to and fro is hard to read
@@ -234,12 +239,10 @@ export class FlatView {
   }
 
   /** A length to compare with, at the lower right. */
-  private ruler(t: FlatTunnel, perMetre: number, w: number, h: number): void {
+  private ruler(perMetre: number, units: Units, w: number, h: number): void {
     const { ink } = this;
-    const most = Math.min(150, w * 0.25) / perMetre;
-    const ten = 10 ** Math.floor(Math.log10(most));
-    const len = [5, 2, 1].map((k) => k * ten).find((v) => v <= most) ?? ten;
-    const px = len * perMetre;
+    const { length, text } = rulerOf(Math.min(150, w * 0.25) / perMetre, units);
+    const px = length * perMetre;
     // clear of the buttons on a small screen
     const y = h - (w < 600 ? 62 : 16);
     const x = w - 16;
@@ -255,11 +258,6 @@ export class FlatView {
     ink.textAlign = 'center';
     ink.textBaseline = 'bottom';
     ink.fillStyle = '#efefef';
-    ink.fillText(len < 0.01 ? `${+(len * 1000).toPrecision(2)} mm` : len < 1 ? `${+(len * 100).toPrecision(2)} cm` : `${+len.toPrecision(2)} m`, x - px / 2, y - 5);
-  }
-
-  dispose(): void {
-    this.show.dispose();
-    this.sheet.remove();
+    ink.fillText(text, x - px / 2, y - 5);
   }
 }

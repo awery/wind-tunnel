@@ -4,10 +4,10 @@
  *
  * In the result the nose points to -x, against the wind, y is up from the ground and
  * z is across; one unit is a metre. A node that moves says how in its extras:
- *   { spin: { axis, at, radius } }     turns by distance / radius about an axis through `at`
- *   { track: { turns, poses } }        goes through these poses once for every `turns` metres
+ *   { spin: { axis, radius } }         turns by distance / radius about an axis through its own zero
+ *   { track: { length, poses } }       goes through these poses once for every `length` metres
  *   { flip: { index, count, every } }  is one picture of `count`, shown in turn over `every` metres
- *   { rotor: { axis, at, way } }       turns under its own power
+ *   { rotor: { axis, way, radius } }   turns under its own power, `way` being 1 or -1
  */
 import * as THREE from 'three';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
@@ -23,7 +23,7 @@ const VEHICLES = {
     const l = await import(/* @vite-ignore */ `${base}/engine-workbench/src/engines/steam/model/layout.ts`);
     const sim = bench.instance.sim;
     sim.die = 0.35 * 0.1;
-    return { root: view.rig.model, up: [0, 0, -1], pose: (a) => poseMotion(view.rig, sim, a), radius: l.WHEEL.r, skip: skipParts(['rollers', 'girders', 'drawbar', 'platform', 'coal', 'tank', 'figure']), clip: (key) => new THREE.Box3(new THREE.Vector3(-9, key === 'feedPipes' ? 0.75 : -0.05, -2), new THREE.Vector3(key === 'feedPipes' ? 6.2 : 7.6, 5, 2)) };
+    return { root: view.rig.model, up: [0, 0, -1], pose: (a) => poseMotion(view.rig, sim, a), radius: l.WHEEL.r, skip: skipParts(['rollers', 'girders', 'drawbar', 'platform', 'coal', 'tank', 'figure']), clip: (key) => new THREE.Box3(new THREE.Vector3(-9, key === 'feedPipes' ? 0.75 : -0.05, -1.6), new THREE.Vector3(key === 'feedPipes' ? 6.2 : 7.6, 5, 1.6)) };
   },
   async tgv(base) {
     const { bench, view } = await onBench(base, 'tgv-sud-est');
@@ -305,7 +305,6 @@ window.bake = async (name, base, list) => {
   const nose = v.up[2];
   const scale = v.root.getWorldScale(new THREE.Vector3()).x;
   const place = new THREE.Matrix4().makeRotationY((-nose * Math.PI) / 2).multiply(new THREE.Matrix4().makeScale(1 / scale, 1 / scale, 1 / scale)).multiply(new THREE.Matrix4().makeTranslation(...v.root.getWorldPosition(new THREE.Vector3()).multiplyScalar(-1).toArray()));
-  if (name === 'truck') place.multiply(new THREE.Matrix4());
   const pieces = piecesOf(v.root, v.skip);
   const worldOf = (p) => new THREE.Matrix4().multiplyMatrices(place, p.mesh.matrixWorld).multiply(p.own);
 

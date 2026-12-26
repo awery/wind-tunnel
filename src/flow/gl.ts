@@ -40,9 +40,11 @@ export class Pass {
     fragment: string,
   ) {
     const p = gl.createProgram()!;
-    gl.attachShader(p, shader(gl, gl.VERTEX_SHADER, FILL));
-    gl.attachShader(p, shader(gl, gl.FRAGMENT_SHADER, fragment));
+    const parts = [shader(gl, gl.VERTEX_SHADER, FILL), shader(gl, gl.FRAGMENT_SHADER, fragment)];
+    for (const s of parts) gl.attachShader(p, s);
     gl.linkProgram(p);
+    // the program keeps what it needs of them
+    for (const s of parts) gl.deleteShader(s);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) ?? 'link failed');
     this.program = p;
     gl.useProgram(p);
@@ -230,13 +232,15 @@ export class Sorter {
   }
 }
 
-/** Clear every texture of a target to zero. */
-export function clearTarget(gl: GL, target: Target, count: number): void {
+export const NONE = [0, 0, 0, 0] as const;
+
+/** Clear the textures of a target, each to a value of its own. */
+export function clearTarget(gl: GL, target: Target, values: readonly (readonly number[])[]): void {
   gl.bindFramebuffer(gl.FRAMEBUFFER, target.fbo);
   gl.viewport(0, 0, target.width, target.height);
   gl.disable(gl.SCISSOR_TEST);
   gl.colorMask(true, true, true, true);
-  for (let i = 0; i < count; i++) gl.clearBufferfv(gl.COLOR, i, [0, 0, 0, 0]);
+  values.forEach((v, i) => gl.clearBufferfv(gl.COLOR, i, v as number[]));
 }
 
 /** Put the context in the state the passes expect, whatever was drawn before. */
@@ -257,9 +261,7 @@ export function begin(gl: GL): void {
 
 /** What a context can do of what the simulation asks for. */
 export interface Abilities {
-  /** renders to half-float textures: without it nothing works */
-  half: boolean;
-  /** renders to 32-bit float textures */
+  /** renders to float textures: without it nothing works */
   full: boolean;
   /** how many textures it can draw into at once: 3 for the 2D tunnel, 5 for the 3D one */
   buffers: number;
@@ -267,10 +269,9 @@ export interface Abilities {
 
 export function abilities(gl: GL): Abilities {
   const full = !!gl.getExtension('EXT_color_buffer_float');
-  const half = full || !!gl.getExtension('EXT_color_buffer_half_float');
   gl.getExtension('OES_texture_float_linear');
   const buffers = Math.min(gl.getParameter(gl.MAX_DRAW_BUFFERS) as number, gl.getParameter(gl.MAX_COLOR_ATTACHMENTS) as number);
-  return { half, full, buffers };
+  return { full, buffers };
 }
 
 /**
@@ -293,6 +294,7 @@ export class Summer {
       gl,
       `#version 300 es
 precision highp float;
+precision highp sampler2D;
 uniform sampler2D source;
 out vec4 o;
 void main() {

@@ -7,11 +7,14 @@
   --surface-3: #2c2e32;
   --track: #2e3035;
   --border: #303236;
-  --border-strong: #4a4d54;
+  /* the edges of what can be pressed or moved: at least three times as light or dark as what is round them */
+  --border-strong: #6b6f78;
   --text: #efefef;
   --text-2: #a3a3a3;
   --accent: #338ced;
   --accent-strong: #5aa6f5;
+  --fill: #1b70cc;
+  --fill-hover: #2275d0;
   --radius: 6px;
   --side-width: 288px;
   --inst-width: 312px;
@@ -153,13 +156,13 @@ a {
   background: var(--surface-3);
 }
 .button.primary {
-  border-color: #1f78d8;
-  background: #1f78d8;
+  border-color: var(--fill);
+  background: var(--fill);
   color: #fff;
   font-weight: 600;
 }
 .button.primary:hover {
-  background: #2a84e4;
+  background: var(--fill-hover);
 }
 .icon-button {
   display: inline-grid;
@@ -214,7 +217,7 @@ a {
   color: var(--text);
 }
 .segment.on {
-  background: #1f78d8;
+  background: var(--fill);
   color: #fff;
   font-weight: 600;
 }
@@ -523,7 +526,7 @@ input[type='range']::-moz-range-thumb {
   text-align: center;
 }
 .steps li.on::before {
-  background: #1f78d8;
+  background: var(--fill);
   color: #fff;
 }
 .step {
@@ -584,7 +587,8 @@ input[type='range']::-moz-range-thumb {
   position: absolute;
   left: 14px;
   top: 12px;
-  max-width: min(430px, calc(100% - 28px));
+  /* clear of the buttons at the right */
+  max-width: min(430px, calc(100% - 270px));
   pointer-events: none;
   text-shadow: 0 1px 4px #000, 0 0 12px rgba(0, 0, 0, 0.8);
 }
@@ -623,11 +627,15 @@ input[type='range']::-moz-range-thumb {
     display: none;
   }
 }
-.key {
+.keys {
   position: absolute;
   left: 14px;
   bottom: 14px;
+  display: grid;
+  gap: 6px;
   width: 210px;
+}
+.key {
   padding: 7px 10px 6px;
   border-radius: var(--radius);
   background: rgba(20, 21, 23, 0.86);
@@ -643,6 +651,7 @@ input[type='range']::-moz-range-thumb {
 .key-ends {
   display: flex;
   justify-content: space-between;
+  gap: 6px;
   color: var(--text-2);
   font-size: 10.5px;
 }
@@ -772,6 +781,14 @@ input[type='range']::-moz-range-thumb {
   height: 100%;
   background: var(--border-strong);
 }
+/* nothing in the tunnel */
+.empty .settle,
+.empty .rough {
+  visibility: hidden;
+}
+.empty section:nth-child(2) {
+  display: none;
+}
 .settle.done .settle-track {
   visibility: hidden;
 }
@@ -797,7 +814,7 @@ input[type='range']::-moz-range-thumb {
   position: absolute;
   top: 0;
   bottom: 0;
-  background: #70757d;
+  background: #7a7f88;
 }
 .compare-bar {
   position: absolute;
@@ -895,7 +912,9 @@ input[type='range']::-moz-range-thumb {
 /* ── drawing pad ── */
 
 .pad {
-  width: min(780px, 96vw);
+  /* no wider than leaves room for the buttons under the paper */
+  width: min(780px, 96vw, max(340px, (100dvh - 250px) * 1.684));
+  max-height: 96dvh;
   padding: 14px 16px;
   border: 1px solid var(--border-strong);
   border-radius: 10px;
@@ -1041,12 +1060,12 @@ input[type='range']::-moz-range-thumb {
     color: var(--text-2);
     font-size: 11px;
   }
-  .app[data-sheet='shapes'] [data-sheet='shapes'],
-  .app[data-sheet='try'] [data-sheet='try'],
-  .app[data-sheet='show'] [data-sheet='show'],
-  .app[data-sheet='numbers'] [data-sheet='numbers'],
-  .app[data-sheet='controls'] [data-sheet='controls'] {
+  .sheets button.on {
     color: var(--accent-strong);
+  }
+  /* the buttons are at the bottom here */
+  .shape-title {
+    max-width: calc(100% - 28px);
   }
   .shape-title p {
     font-size: 12px;
@@ -1056,10 +1075,11 @@ input[type='range']::-moz-range-thumb {
     bottom: 10px;
     right: 10px;
   }
-  .key {
-    width: 150px;
+  /* above the buttons, which need the whole width */
+  .keys {
+    width: 180px;
     left: 10px;
-    bottom: 10px;
+    bottom: 52px;
   }
 }
 /* a phone on its side: the sheet stands beside the view */
@@ -1076,6 +1096,28 @@ input[type='range']::-moz-range-thumb {
   .instruments {
     height: auto;
     border-left: 1px solid var(--border);
+  }
+}
+/* a low window: the paper beside what goes with it */
+@media (max-height: 560px) and (min-width: 600px) {
+  .pad[open] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 220px;
+    grid-template-rows: auto auto auto 1fr;
+    column-gap: 14px;
+    width: min(96vw, (96dvh - 34px) * 1.684 + 266px);
+  }
+  .pad-paper {
+    grid-column: 1;
+    grid-row: 1 / 5;
+    align-self: center;
+    margin: 0;
+  }
+  .pad > :not(.pad-paper) {
+    grid-column: 2;
+  }
+  .pad-foot .spacer {
+    display: none;
   }
 }
 @media (pointer: coarse) {

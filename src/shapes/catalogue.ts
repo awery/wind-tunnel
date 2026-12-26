@@ -1,4 +1,4 @@
-import { ballDrag, figures, finiteWing, postDrag } from '../physics';
+import { ballDrag, figures, finiteWing, postDrag, type Units } from '../physics';
 import { type Loop, ellipse, moved, naca, rectangle, scaled, turned } from './outline';
 import type { Model } from './model';
 
@@ -6,12 +6,16 @@ import type { Model } from './model';
 export interface Published {
   /** worked out, not measured */
   theory?: boolean;
+  /** others have found all sorts of values between the two; otherwise it is one value, with a little room on either side */
+  range?: boolean;
   low: number;
   high: number;
   /** what kind of figure it is, in a few words */
   what: string;
   source: string;
   link?: string;
+  /** what may set the simulation apart from it here, if it is not the usual reason */
+  apart?: string;
 }
 
 export interface Known {
@@ -53,12 +57,13 @@ interface Common {
   spin?: number;
   /** length that the Reynolds number, and in the flat tunnel the coefficients, are based on, m */
   length: number;
-  lengthName: string;
   /** size of the curves the air has to follow; 0 for a shape with sharp edges */
   round: number;
   /** lengths of wind to settle and to average over */
   settle: number;
   window: number;
+  /** more than this many degrees either way the air no longer follows the shape: it takes this many lengths to average */
+  stall?: { angle: number; window: number };
   known(s: State): Known;
   /** why there is no figure to compare with, where there is none */
   unknown?: string;
@@ -97,7 +102,7 @@ export interface Solid extends Common {
     start: number;
     /** propellers: W that reach the air, each. Rotors: N that each carries. */
     each: number;
-    text(share: number): string;
+    text(share: number, u: Units): string;
   };
 }
 
@@ -109,14 +114,17 @@ const DEG = Math.PI / 180;
 // ── sources ──
 
 const WHITE = { source: 'Drag tables after White, Fluid Mechanics', link: 'https://volupe.com/support/c_d-and-c_l-calculation/' };
-const WIKI = { source: 'Drag coefficient, Wikipedia', link: 'https://en.wikipedia.org/wiki/Drag_coefficient' };
+const WIKI = { source: 'Automobile drag coefficient, Wikipedia', link: 'https://en.wikipedia.org/wiki/Automobile_drag_coefficient' };
 const TEXTBOOK = { source: 'The usual textbook curve, read off by eye' };
 const MORRISON = { source: 'Fit by F. A. Morrison to wind tunnel measurements' };
 const ABBOTT = { source: 'Abbott & von Doenhoff, Theory of Wing Sections; approximate values' };
 const THEORY = { source: 'Lifting-line theory; worked out, not measured', theory: true };
 
+/** Of round posts, near the speed at which the drag drops. */
+const LATE = 'near this speed the drag drops, and here it does so later than on a real post.';
+
 const near = (v: number, share: number, what: string, from: { source: string; link?: string; theory?: boolean }): Published => ({ low: v - Math.abs(v) * share, high: v + Math.abs(v) * share, what, ...from });
-const between = (low: number, high: number, what: string, from: { source: string; link?: string; theory?: boolean }): Published => ({ low, high, what, ...from });
+const between = (low: number, high: number, what: string, from: { source: string; link?: string; theory?: boolean }): Published => ({ low, high, range: true, what, ...from });
 
 // ── wing sections: lift for each angle, at a Reynolds number of a few million ──
 
@@ -164,17 +172,16 @@ export const FLATS: Flat[] = [
     id: 'post',
     name: 'Round post',
     blurb: 'A smooth post, 15 cm thick, seen from the end.',
-    watch: 'Swirls peel off one side, then the other, in a steady row. Past about 150 km/h the air holds on for longer, and the drag drops.',
+    watch: 'Swirls peel off one side, then the other, in a steady row. Past about 130 km/h the air holds on for longer, and more wind hardly adds any drag.',
     speed: { min: 10 * KMH, max: 250 * KMH, start: 50 * KMH },
     spin: 3,
     loops: [ellipse(0.075, 0.075, 0, 0, 160)],
     tunnel: 1.2,
     length: 0.15,
-    lengthName: 'thickness',
     round: 0.15,
     settle: 14,
     window: 15,
-    known: (s) => (s.spin === 0 ? { drag: near(postDrag(s.reynolds), 0.08, 'measured', TEXTBOOK) } : {}),
+    known: (s) => (s.spin === 0 ? { drag: { ...near(postDrag(s.reynolds), 0.08, 'measured', TEXTBOOK), apart: s.reynolds > 1.5e5 && s.reynolds < 7e5 ? LATE : undefined } } : {}),
     unknown: 'The published figures are for a post that does not spin.',
   },
   {
@@ -188,10 +195,10 @@ export const FLATS: Flat[] = [
     loops: [naca(0.04, 0.4, 0.12)],
     tunnel: 2.05,
     length: 1,
-    lengthName: 'depth',
     round: 1,
     settle: 5,
     window: 3,
+    stall: { angle: 13, window: 12 },
     known: (s) => wingLift(cambered, s),
     unknown: 'No figure at this angle, or in air this thick.',
   },
@@ -206,10 +213,10 @@ export const FLATS: Flat[] = [
     loops: [naca(0, 0.4, 0.12)],
     tunnel: 2.05,
     length: 1,
-    lengthName: 'depth',
     round: 1,
     settle: 5,
     window: 3,
+    stall: { angle: 13, window: 12 },
     known: (s) => wingLift(symmetric, s),
     unknown: 'No figure at this angle, or in air this thick.',
   },
@@ -224,7 +231,6 @@ export const FLATS: Flat[] = [
     loops: flapped(),
     tunnel: 2.2,
     length: 1,
-    lengthName: 'depth',
     round: 1,
     settle: 5,
     window: 4,
@@ -242,7 +248,6 @@ export const FLATS: Flat[] = [
     loops: [moved(scaled(naca(0, 0.4, 0.25), 0.6), -0.06, 0)],
     tunnel: 1.4,
     length: 0.15,
-    lengthName: 'thickness',
     round: 0.6,
     settle: 24,
     window: 12,
@@ -261,7 +266,6 @@ export const FLATS: Flat[] = [
     loops: [rectangle(0.15, 0.15)],
     tunnel: 1.3,
     length: 0.15,
-    lengthName: 'side',
     round: 0,
     settle: 14,
     window: 15,
@@ -286,7 +290,6 @@ export const FLATS: Flat[] = [
     loops: [plate(0.2, 0.012)],
     tunnel: 1.8,
     length: 0.2,
-    lengthName: 'width',
     round: 0,
     settle: 14,
     window: 15,
@@ -305,7 +308,6 @@ export const FLATS: Flat[] = [
     split: 0,
     tunnel: 1.2,
     length: 0.12,
-    lengthName: 'thickness of a post',
     round: 0,
     settle: 30,
     window: 24,
@@ -323,7 +325,6 @@ export const FLATS: Flat[] = [
     loops: deck(),
     tunnel: 20,
     length: 11.9,
-    lengthName: 'width',
     round: 0,
     settle: 8,
     window: 8,
@@ -332,7 +333,7 @@ export const FLATS: Flat[] = [
   },
 ];
 
-const carDrag = between(0.25, 0.35, 'modern cars', WIKI);
+const carDrag = between(0.25, 0.3, 'the average modern car', WIKI);
 
 export const SOLIDS: Solid[] = [
   {
@@ -348,7 +349,6 @@ export const SOLIDS: Solid[] = [
     floor: 0,
     ground: 'road',
     length: 4.3,
-    lengthName: 'length',
     round: 4.3,
     settle: 3,
     window: 3,
@@ -368,7 +368,6 @@ export const SOLIDS: Solid[] = [
     floor: 0,
     ground: 'road',
     length: 1.7,
-    lengthName: 'length',
     // the trunk, where most of the drag is
     round: 0.45,
     settle: 4,
@@ -395,7 +394,6 @@ export const SOLIDS: Solid[] = [
     floor: 0,
     ground: 'road',
     length: 1.7,
-    lengthName: 'length of a rider',
     // the trunk, where most of the drag is
     round: 0.45,
     settle: 5,
@@ -417,7 +415,6 @@ export const SOLIDS: Solid[] = [
     floor: 0,
     ground: 'sand',
     length: 5.4,
-    lengthName: 'length',
     round: 0,
     settle: 3,
     window: 3,
@@ -438,7 +435,6 @@ export const SOLIDS: Solid[] = [
     skirt: 1.1,
     ground: 'field',
     length: 7.4,
-    lengthName: 'length',
     round: 0,
     settle: 3,
     window: 3,
@@ -459,7 +455,6 @@ export const SOLIDS: Solid[] = [
     skirt: 1.5,
     ground: 'rails',
     length: 15.2,
-    lengthName: 'length',
     round: 0,
     settle: 2.5,
     window: 2.5,
@@ -475,16 +470,16 @@ export const SOLIDS: Solid[] = [
     speed: { min: 50 * KMH, max: 320 * KMH, start: 300 * KMH },
     // turned any farther, so long a train would come too near the walls
     angle: { min: -10, max: 10, start: 0, label: 'Side wind', axis: 'yaw' },
-    load: async () => (await import('./model')).trainOf('tgv', 0.5),
+    load: async () => (await import('./model')).trainOf('tgv', { gap: 0.5, width: 2.4, bottom: 0.8, top: 3.3 }),
     room: { front: 7, back: 18, side: 5, above: 4.6 },
     floor: 0,
     skirt: 1.2,
     ground: 'rails',
     length: 44.8,
-    lengthName: 'length',
     round: 3,
     settle: 1.5,
-    window: 1.5,
+    // in a side wind the drag sways slowly
+    window: 3,
     known: () => ({}),
     unknown: 'Published figures are for whole trains, which are more than four times as long.',
   },
@@ -499,7 +494,6 @@ export const SOLIDS: Solid[] = [
     load: async () => (await import('./model')).fromFile('canadair'),
     room: { front: 9, back: 22, side: 6, above: 7.5 },
     length: 19.8,
-    lengthName: 'length',
     round: 3,
     area: 100,
     settle: 2.5,
@@ -520,12 +514,11 @@ export const SOLIDS: Solid[] = [
     room: { front: 9, back: 20, side: 8, above: 6 },
     floor: 9,
     ground: 'field',
-    length: 14,
-    lengthName: 'length',
+    length: 16.4,
     round: 0,
-    settle: 3,
-    window: 3,
-    engine: { label: 'Rotors', kind: 'rotor', start: 1, each: 49000, text: (s) => (s === 0 ? 'off' : `${figures(s * 10)} t`) },
+    settle: 2.5,
+    window: 2.5,
+    engine: { label: 'Rotors', kind: 'rotor', start: 1, each: 49000, text: (s, u) => (u === 'us' ? `${figures(s * 22000)} lb` : `${figures(s * 10)} t`) },
     known: () => ({}),
     unknown: 'No published figure was found for this aircraft. Lift is that of the body alone, which stands in the stream of its own rotors: it is they that carry it.',
   },
@@ -540,7 +533,6 @@ export const SOLIDS: Solid[] = [
     load: async () => (await import('./model')).wing(1, 3),
     room: { front: 0.9, back: 2.8, side: 0.9, above: 1.05 },
     length: 1,
-    lengthName: 'depth',
     round: 1,
     area: 3,
     settle: 5,
@@ -557,13 +549,12 @@ export const SOLIDS: Solid[] = [
     id: 'ball',
     name: 'Ball',
     blurb: 'A smooth ball the size of a football.',
-    watch: 'Spin it and the wake is thrown to one side: that is how a free kick bends. Past 80 km/h or so the drag falls.',
+    watch: 'Spin it and the wake is thrown to one side: that is how a free kick bends. Past 80 km/h or so its drag coefficient falls.',
     speed: { min: 5 * KMH, max: 160 * KMH, start: 36 * KMH },
     spin: 2,
     load: async () => (await import('./model')).ball(0.11),
     room: { front: 0.3, back: 0.75, side: 0.27, above: 0.27 },
     length: 0.22,
-    lengthName: 'width',
     round: 0.22,
     area: Math.PI * 0.11 ** 2,
     settle: 8,
@@ -582,7 +573,6 @@ export const SOLIDS: Solid[] = [
     load: async () => (await import('./model')).cube(1),
     room: { front: 1.3, back: 3.2, side: 1.2, above: 1.2 },
     length: 1,
-    lengthName: 'side',
     round: 0,
     area: 1,
     settle: 7,
@@ -611,7 +601,6 @@ export function drawnShape(loops: Loop[]): Flat {
     loops,
     tunnel: 2.4,
     length: 1,
-    lengthName: 'length',
     round: 1,
     settle: 6,
     window: 6,

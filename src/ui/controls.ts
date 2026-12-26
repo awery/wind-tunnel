@@ -4,8 +4,6 @@ export interface Slider {
   el: HTMLElement;
   /** show a value set from elsewhere */
   put(value: number): void;
-  /** the value in words has to be made again: other units */
-  refresh(): void;
 }
 
 export interface SliderOptions {
@@ -43,11 +41,11 @@ export function slider(o: SliderOptions): Slider {
     o.change(now);
   });
   input.addEventListener('keydown', (e) => {
-    // an arrow key moves by a step worth having, not by a thousandth
+    // an arrow key moves by a step worth having, not by a thousandth: some fiftieth of the way, in whole steps
     const by = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key];
     if (!by) return;
     e.preventDefault();
-    const s = Math.max(o.step ?? 0, span / 50);
+    const s = o.step ? Math.max(1, Math.round(span / 50 / o.step)) * o.step : span / 50;
     now = Math.min(o.max, Math.max(o.min, Math.round((now + by * s) / s) * s));
     input.value = String(Math.round(((now - o.min) / span) * steps));
     show();
@@ -68,8 +66,31 @@ export function slider(o: SliderOptions): Slider {
       input.value = String(Math.round(((v - o.min) / span) * steps));
       show();
     },
-    refresh: show,
   };
+}
+
+/**
+ * Buttons of which one is chosen, as one stop on the way through the page: the arrow keys go from one to the next
+ * and choose it. Call what comes back with the number of the one that is chosen.
+ */
+export function roving(buttons: readonly HTMLElement[], state: 'aria-checked' | 'aria-selected'): (chosen: number) => void {
+  buttons.forEach((b, i) =>
+    b.addEventListener('keydown', (e) => {
+      const n = buttons.length;
+      const to = { ArrowRight: i + 1, ArrowDown: i + 1, ArrowLeft: i - 1, ArrowUp: i - 1, Home: 0, End: n - 1 }[e.key];
+      if (to === undefined) return;
+      e.preventDefault();
+      const next = buttons[(to + n) % n];
+      next.focus();
+      next.click();
+    }),
+  );
+  return (chosen) =>
+    buttons.forEach((b, i) => {
+      b.classList.toggle('on', i === chosen);
+      b.setAttribute(state, String(i === chosen));
+      b.tabIndex = i === chosen ? 0 : -1;
+    });
 }
 
 export interface Choice<T extends string> {
@@ -81,14 +102,10 @@ export interface Choice<T extends string> {
 export function choice<T extends string>(label: string, options: readonly (readonly [T, string, string?])[], change: (v: T) => void): Choice<T> {
   const buttons = options.map(([v, text, hint]) => h('button', { class: 'segment', text, title: hint ?? '', attrs: { type: 'button', role: 'radio' }, on: { click: () => change(v) } }));
   const row = h('div', { class: 'segmented', attrs: { role: 'radiogroup', 'aria-label': label } }, ...buttons);
+  const mark = roving(buttons, 'aria-checked');
   return {
     el: h('div', { class: 'choice' }, h('span', { class: 'choice-label', text: label }), row),
-    put(v) {
-      options.forEach(([k], i) => {
-        buttons[i].classList.toggle('on', k === v);
-        buttons[i].setAttribute('aria-checked', String(k === v));
-      });
-    },
+    put: (v) => mark(options.findIndex(([k]) => k === v)),
   };
 }
 

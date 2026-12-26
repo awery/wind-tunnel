@@ -65,6 +65,23 @@ function label(text: string): THREE.Sprite {
   return s;
 }
 
+/** Free what these hold on the graphics card: shapes, materials and the pictures on them, each of them once. */
+function discard(...roots: THREE.Object3D[]): void {
+  const all = new Set<{ dispose(): void }>();
+  for (const root of roots)
+    root.traverse((o) => {
+      if (!(o instanceof THREE.Mesh || o instanceof THREE.LineSegments || o instanceof THREE.Sprite)) return;
+      if (o instanceof THREE.InstancedMesh) all.add(o);
+      // all words share one shape, which belongs to Three
+      if (!(o instanceof THREE.Sprite)) all.add(o.geometry);
+      for (const m of [o.material].flat() as THREE.Material[]) {
+        all.add(m);
+        for (const v of Object.values(m)) if (v instanceof THREE.Texture) all.add(v);
+      }
+    });
+  for (const v of all) v.dispose();
+}
+
 /** What the 3D scene shows of a tunnel. */
 export class SolidView {
   readonly smoke: Smoke3D;
@@ -80,6 +97,7 @@ export class SolidView {
   private readonly plain = new Map<THREE.Mesh, THREE.Material | THREE.Material[]>();
   private painted = false;
   private readonly nozzles = new THREE.Group();
+  private readonly metal = new THREE.MeshStandardMaterial({ color: 0x9aa0a8, roughness: 0.35, metalness: 0.7 });
   private rakeKey = '';
   private rake: Rake = { x: 5, at: [], gap: 1 };
   private readonly arrows: { of: 'drag' | 'lift' | 'side'; group: THREE.Group; shaft: THREE.Mesh; head: THREE.Mesh; name: THREE.Sprite; value: number }[] = [];
@@ -89,6 +107,8 @@ export class SolidView {
     gl: GL,
     private readonly stage: Stage,
     private readonly tunnel: SolidTunnel,
+    /** leave the camera where it is: the same shape, on another grid */
+    stay = false,
   ) {
     const { box, shape, model } = tunnel;
     const { cell, nx, ny, nz, pivot } = box;
@@ -229,11 +249,19 @@ void main() {
       this.arrows.push({ of, group, shaft, head, name, value: 0 });
       stage.scene.add(group);
     }
-    stage.look('corner', this.middle, this.across, true);
+    if (!stay) stage.look('corner', this.middle, this.across, true);
   }
 
   view(name: ViewName): void {
     this.stage.look(name, this.middle, name === 'front' ? this.across * 0.8 : this.across);
+  }
+
+  /** Whether the cut is seen from its far side, where what turns one way seems to turn the other. */
+  fromBehind(look: SolidLook): boolean {
+    const eye = this.stage.camera.position.clone().applyMatrix4(this.skin.uniforms.toCell.value as THREE.Matrix4);
+    const { nx, ny, nz } = this.tunnel.box;
+    const a = CUTS[look.cut];
+    return eye.getComponent(a) < look.cutAt * [nx, ny, nz][a];
   }
 
   /** Put the nozzles where they are asked for. */
@@ -269,8 +297,7 @@ void main() {
       (o as THREE.Mesh).geometry.dispose();
     }
     if (smoke.style === 'off') return;
-    const metal = new THREE.MeshStandardMaterial({ color: 0x9aa0a8, roughness: 0.35, metalness: 0.7 });
-    const place = (g: THREE.BufferGeometry, x: number, y: number, z: number) => this.nozzles.add(new THREE.Mesh(g.translate((x - pivot[0]) * cell, (y - pivot[1]) * cell, (z - pivot[2]) * cell), metal));
+    const place = (g: THREE.BufferGeometry, x: number, y: number, z: number) => this.nozzles.add(new THREE.Mesh(g.translate((x - pivot[0]) * cell, (y - pivot[1]) * cell, (z - pivot[2]) * cell), this.metal));
     const r = 0.32 * cell;
     const back = this.rake.x - 3;
     for (const [y, z] of at) place(new THREE.CylinderGeometry(r * 0.75, r, 3 * cell, 8).rotateZ(-Math.PI / 2), back + 1.5, y, z);
@@ -283,7 +310,8 @@ void main() {
     const { tunnel, stage } = this;
     const { grid, now, box } = tunnel;
     this.setRake(look.rake, look.smoke);
-    if (steps > 0) this.smoke.carry(tunnel, steps, look.smoke.style, this.rake);
+    const smoky = (this.smoke.points.visible = look.smoke.style !== 'off');
+    if (steps > 0 && smoky) this.smoke.carry(tunnel, steps, look.smoke.style, this.rake);
     const points = this.smoke.points.material.uniforms;
     points.tall.value = stage.renderer.domElement.height;
     points.bySpeed.value = look.bySpeed;
@@ -358,19 +386,10 @@ void main() {
   dispose(): void {
     this.paint(false);
     this.smoke.dispose();
-    this.ground?.dispose();
-    for (const a of this.arrows) {
-      this.stage.scene.remove(a.group);
-      a.shaft.geometry.dispose();
-      a.head.geometry.dispose();
-      a.name.material.map?.dispose();
-      a.name.material.dispose();
-    }
-    this.stage.scene.remove(this.world);
-    this.world.traverse((o) => {
-      if (o instanceof THREE.Mesh || o instanceof THREE.LineSegments) o.geometry.dispose();
-    });
-    this.cut.material.dispose();
+    const groups = this.arrows.map((a) => a.group);
+    this.stage.scene.remove(this.world, ...groups);
+    discard(this.world, ...groups);
+    this.metal.dispose();
     this.skin.dispose();
   }
 }

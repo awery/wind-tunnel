@@ -30,6 +30,26 @@ describe('outlines', () => {
     expect(at(0, -0.5)).toBeGreaterThan(0);
   });
 
+  it('writes the same as is measured point by point', () => {
+    const loops = [naca(0.04, 0.4, 0.12), ellipse(0.2, 0.1, 0.3, 0.35), [...rectangle(0.3, 0.2, 0.35, 0.3)].reverse()];
+    const [reach, size] = [0.9, 70];
+    const f = distanceField(loops, reach, size);
+    let worst = 0;
+    for (let j = 0; j < size; j++)
+      for (let i = 0; i < size; i++) worst = Math.max(worst, Math.abs(f[j * size + i] * reach - distanceAt(loops, (((i + 0.5) / size) * 2 - 1) * reach, (((j + 0.5) / size) * 2 - 1) * reach)));
+    expect(worst).toBeLessThan(1e-6);
+  });
+
+  it('bends a wing section upwards, with its nose at the front', () => {
+    const wing = naca(0.04, 0.4, 0.12);
+    // half way along, the middle between top and bottom lies above the line from nose to tail
+    const near = wing.filter(([x]) => Math.abs(x - 0.15) < 0.03).map(([, y]) => y);
+    expect((Math.max(...near) + Math.min(...near)) / 2).toBeCloseTo(0.04, 2);
+    // round in front, sharp behind
+    expect(distanceAt([wing], -0.2, 0.01)).toBeLessThan(-0.02);
+    expect(distanceAt([wing], 0.7, 0.005)).toBeGreaterThan(-0.01);
+  });
+
   it('makes a wing section of the right thickness and camber', () => {
     const wing = naca(0.04, 0.4, 0.12);
     const e = extentOf([wing]);

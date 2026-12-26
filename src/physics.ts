@@ -87,7 +87,8 @@ export interface Walls {
  */
 export function inOpenAir(cd: number, cl: number, w: Walls): { cd: number; cl: number } {
   const wake = 0.25 * Math.max(0, cd) * w.blocked;
-  const e = Math.min(0.2, w.filled + wake);
+  // what a shape takes up counts as if it were short; a long one cannot do more than narrow the way
+  const e = Math.min(0.2, Math.min(w.filled, w.blocked / (1 - w.blocked)) + wake);
   const faster = (1 + e) ** 2;
   const curved = 0.2056 * w.chord * w.chord;
   return { cd: cd / faster, cl: (cl * (1 - curved)) / faster };
@@ -153,14 +154,13 @@ export function propellerThrust(power: number, radius: number, speed: number): n
   return 2 * AIR.density * area * (speed + lo) * lo;
 }
 
-/** The share of an even push that a disc gives whose push fades towards the rim and is missing at the hub (see flow3d). */
-const DISC_SHARE = 1 - 0.12 ** 2 - (1 - 0.12 ** 6) / 3;
-
-/** The push on each cell of a disc of thickness `depth` cells that adds up to this thrust. */
-export function discPush(thrust: number, radius: number, speed: number, wind: number, depth: number): number {
-  const area = Math.PI * radius * radius;
-  const ct = thrust / (dynamicPressure(speed) * area);
-  return (ct * 0.5 * wind * wind) / (depth * DISC_SHARE);
+/**
+ * The push of a disc on a cell that takes its full share, such that all of it adds up to `thrust`, N.
+ * `shares` is the sum of the shares of its cells, `cell` their size in m, `wind` the wind on the grid.
+ */
+export function discPush(thrust: number, speed: number, wind: number, cell: number, shares: number): number {
+  if (shares <= 0) return 0;
+  return ((thrust / dynamicPressure(speed)) * 0.5 * wind * wind) / (cell * cell * shares);
 }
 
 // ── units ──
@@ -174,7 +174,7 @@ export interface Quantity {
 
 export const speedIn = (u: Units): Quantity => (u === 'metric' ? { unit: 'km/h', factor: 3.6 } : { unit: 'mph', factor: 2.236936 });
 export const pressureIn = (u: Units): Quantity => (u === 'metric' ? { unit: 'Pa', factor: 1 } : { unit: 'lbf/ft²', factor: 0.0208854 });
-export const forceIn = (u: Units): Quantity => (u === 'metric' ? { unit: 'N', factor: 1 } : { unit: 'lbf', factor: 0.2248089 });
+export const areaIn = (u: Units): Quantity => (u === 'metric' ? { unit: 'm²', factor: 1 } : { unit: 'ft²', factor: 10.76391 });
 
 /** Three figures, with thousands set apart. */
 export function figures(v: number): string {
@@ -202,9 +202,19 @@ export function powerText(watts: number, u: Units): { number: string; unit: stri
   return { number: figures(watts), unit: 'W' };
 }
 
+/** A round length for a ruler, no longer than `most` m. */
+export function rulerOf(most: number, u: Units): { length: number; text: string } {
+  const foot = 0.3048;
+  const base = u === 'metric' ? 1 : most >= foot ? foot : foot / 12;
+  const ten = 10 ** Math.floor(Math.log10(most / base));
+  const n = Number(([5, 2, 1].map((k) => k * ten).find((v) => v * base <= most) ?? ten).toPrecision(1));
+  const text = u === 'us' ? `${n} ${base === foot ? 'ft' : 'in'}` : n < 0.01 ? `${+(n * 1000).toPrecision(2)} mm` : n < 1 ? `${+(n * 100).toPrecision(2)} cm` : `${n} m`;
+  return { length: n * base, text };
+}
+
 /** 2 300 000 as "2.3 million". */
 export function countText(v: number): string {
-  if (v >= 1e6) return `${figures(v / 1e6).replace(/\.?0+$/, '')} million`;
+  if (v >= 1e6) return `${Number((v / 1e6).toPrecision(3)).toLocaleString('en-US')} million`;
   if (v >= 100) return Number(v.toPrecision(2)).toLocaleString('en-US');
   return String(Number(v.toPrecision(2)));
 }

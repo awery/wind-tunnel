@@ -1,4 +1,4 @@
-import { begin, clearTarget, type GL, makeTarget, makeTexture, Pass, type Target, type Tex } from '../flow/gl';
+import { begin, clearTarget, type GL, makeTarget, makeTexture, NONE, Pass, type Target, type Tex } from '../flow/gl';
 import type { Flow2D } from '../flow/flow2d';
 import type { SmokeStyle } from './settings';
 
@@ -11,6 +11,7 @@ export const FINER = 2;
  */
 const CARRY = `#version 300 es
 precision highp float;
+precision highp sampler2D;
 uniform sampler2D smoke, air, geo;
 uniform vec2 size;
 uniform float steps, travel, spacing, middle;
@@ -91,7 +92,7 @@ export class Dye {
 
   clear(): void {
     begin(this.gl);
-    for (const s of this.sets) clearTarget(this.gl, s.target, 1);
+    for (const s of this.sets) clearTarget(this.gl, s.target, [NONE]);
   }
 
   get texture(): Tex {

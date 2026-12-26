@@ -70,11 +70,10 @@ export function tables(l: Lattice): string {
     `const float W[${n}] = float[${n}](${l.w.map(f).join(', ')});`,
     ints('OPPOSITE', l.opposite),
     ints('FLIP_Y', l.c.map((_, i) => l.mirrored(i, 1))),
-    ints('FLIP_Z', l.c.map((_, i) => l.mirrored(i, 2))),
   ].join('\n');
 }
 
-/** The second-order sum of a symmetric tensor `a` along direction `d`, minus its trace over three: `c.a.c`. */
+/** The sum of a symmetric tensor `a` along direction `d`, twice over: `d.a.d`. */
 export function along(d: Dir, name: string): string {
   const [x, y, z] = d;
   return signed([

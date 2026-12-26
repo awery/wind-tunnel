@@ -88,15 +88,23 @@ const sceneOf = async (name: string): Promise<THREE.Group> => (await loader.load
 export const fromFile = async (name: string): Promise<Model> => fromScene(await sceneOf(name));
 
 /** A train of two of the same vehicle, from one file. */
-export async function trainOf(name: string, gap: number): Promise<Model> {
+export async function trainOf(name: string, joint: Joint): Promise<Model> {
   const scene = await sceneOf(name);
   // the copy shares the shapes and the paint with the first
   const copy = scene.clone(true);
-  return backToBack(fromScene(scene), fromScene(copy), gap);
+  return backToBack(fromScene(scene), fromScene(copy), joint);
 }
 
-/** Two vehicles on wheels coupled back to back, `gap` metres apart, so that there is a nose at each end. */
-export function backToBack(front: Model, rear: Model, gap: number): Model {
+/** What joins two vehicles, m: how far apart they are, and the size of the bellows between them. */
+export interface Joint {
+  gap: number;
+  width: number;
+  bottom: number;
+  top: number;
+}
+
+/** Two vehicles on wheels coupled back to back, so that there is a nose at each end. */
+export function backToBack(front: Model, rear: Model, { gap, width, bottom, top }: Joint): Model {
   let back = -Infinity;
   for (let i = 0; i < front.triangles.length; i += 3) back = Math.max(back, front.triangles[i]);
   const shift = back + gap / 2;
@@ -104,12 +112,12 @@ export function backToBack(front: Model, rear: Model, gap: number): Model {
   rear.group.position.x = shift;
   rear.group.rotation.y = Math.PI;
 
-  // the bellows between them: folds, each a little narrower or wider than the last
+  // folds, each a little narrower or wider than the last
   const folds = 7;
   const deep = (gap + 0.04) / folds;
   const bellows = Array.from({ length: folds }, (_, i) => {
-    const inset = i % 2 ? 0.07 : 0;
-    return new THREE.BoxGeometry(deep, 2.5 - 2 * inset, 2.4 - 2 * inset).translate((i - (folds - 1) / 2) * deep, 2.05, 0);
+    const inset = i % 2 ? 0.03 * width : 0;
+    return new THREE.BoxGeometry(deep, top - bottom - 2 * inset, width - 2 * inset).translate((i - (folds - 1) / 2) * deep, (top + bottom) / 2, 0);
   });
   const joint = new THREE.Group();
   joint.add(mesh(bellows, paint(0x1d1f22, 0.9)));
@@ -133,7 +141,8 @@ export function backToBack(front: Model, rear: Model, gap: number): Model {
   };
 }
 
-function fromScene(scene: THREE.Group): Model {
+/** A model from one of the files, with its moving parts as they are marked in it. */
+export function fromScene(scene: THREE.Group): Model {
   const group = new THREE.Group();
   group.add(scene);
   group.updateMatrixWorld(true);

@@ -3,7 +3,8 @@ import { chromium } from 'playwright-core';
 import { createServer } from 'vite';
 
 export async function open(path, { width = 1400, height = 860, scale = 1, touch = false, port = 5299 } = {}) {
-  const server = await createServer({ server: { port, strictPort: false }, logLevel: 'error' });
+  // a page that is measuring must not start again because a file was saved
+  const server = await createServer({ server: { port, strictPort: false, hmr: false, watch: null }, logLevel: 'error' });
   await server.listen();
   const base = server.resolvedUrls.local[0];
   const gpu = process.env.GL === 'software' ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : ['--use-angle=gl', '--enable-gpu', '--ignore-gpu-blocklist'];

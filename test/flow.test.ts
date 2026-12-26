@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { hush } from '../src/flow/flow2d';
+import { layout } from '../src/flow/flow3d';
 import { along, type Lattice, PLANE, signed, SPACE } from '../src/flow/lattice';
 
 const sum = (l: Lattice, f: (d: readonly number[]) => number) => l.c.reduce((s, d, i) => s + l.w[i] * f(d), 0);
@@ -48,5 +49,17 @@ describe('silencing the bang at the start', () => {
     expect(hush(400, 600)).toBeGreaterThan(0);
     expect(hush(400, 1200)).toBeCloseTo(0);
     expect(hush(400, 1e6)).toBeCloseTo(0);
+  });
+});
+
+describe('slices of a box laid out in a picture', () => {
+  it('all have a place, and the picture is no larger than the card allows', () => {
+    for (const [nx, ny, nz, largest] of [[104, 40, 57, 4096], [176, 64, 107, 4096], [300, 120, 90, 2048], [96, 32, 4, 4096]]) {
+      const { cols, rows } = layout(nx, ny, nz, largest);
+      expect(cols * rows).toBeGreaterThanOrEqual(nz);
+      expect((cols * rows) / nz).toBeLessThan(1.2);
+      expect(cols * nx).toBeLessThanOrEqual(largest);
+      expect(rows * ny).toBeLessThanOrEqual(largest);
+    }
   });
 });

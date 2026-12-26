@@ -1,9 +1,10 @@
+import type { Shape } from '../shapes/catalogue';
 import type { Settings, SmokeStyle } from '../tunnel/settings';
 import type { Picture } from '../view/paint';
 import type { Cut, RakeKind } from '../view/SolidView';
 import type { ViewName } from '../view/Stage';
 
-/** What a step sets; the rest stays as it is. Speeds in km/h. */
+/** What a step sets; the rest stays as the steps before it have set it. Speeds in km/h. */
 export interface Setup {
   shape?: string;
   kmh?: number;
@@ -28,7 +29,24 @@ export interface Experiment {
   steps: { do: string; see: string; set: Setup }[];
 }
 
-export type { Settings };
+/** How a shape stands in the tunnel when it has just been picked. */
+export const atFirst = (s: Shape): Settings => ({ speed: s.speed.start, angle: s.angle?.start ?? 0, spin: 0, thick: 0, ground: true, engine: s.kind === 'solid' ? (s.engine?.start ?? 0) : 0 });
+
+/** These settings, with what is asked for put in its place as far as the shape allows it. */
+export function changed(now: Settings, shape: Shape, s: Setup): Settings {
+  const inside = (v: number, r: { min: number; max: number }) => Math.min(r.max, Math.max(r.min, v));
+  return {
+    speed: s.kmh === undefined ? now.speed : inside(s.kmh / 3.6, shape.speed),
+    angle: s.angle === undefined || !shape.angle ? now.angle : inside(s.angle, shape.angle),
+    spin: s.spin === undefined ? now.spin : shape.spin ? inside(s.spin, { min: -shape.spin, max: shape.spin }) : 0,
+    thick: s.thick ?? now.thick,
+    ground: s.ground ?? now.ground,
+    engine: s.engine ?? now.engine,
+  };
+}
+
+/** Everything that has been set once this step is reached, whether the ones before it were done or skipped. */
+export const setAt = (e: Experiment, step: number): Setup => Object.assign({}, ...e.steps.slice(0, step + 1).map((s) => s.set)) as Setup;
 
 /** Things to try. Each step puts the tunnel as it should be; what to look for stands beside it. */
 export const EXPERIMENTS: Experiment[] = [
@@ -54,11 +72,11 @@ export const EXPERIMENTS: Experiment[] = [
   },
   {
     id: 'crisis',
-    title: 'More wind, less drag',
+    title: 'Six times the push',
     about: 'A round post does something odd at high speed.',
     steps: [
-      { do: 'Wind at 90 km/h', see: 'Wait for the numbers to settle, then note the drag and its coefficient, about 1.3.', set: { shape: 'post', kmh: 90, thick: 0, spin: 0, smoke: 'lines', picture: 'none' } },
-      { do: 'Now 230 km/h', see: 'The air clings to the post for longer and the wake gets narrow. The coefficient falls to less than half of what it was. Dimples on a golf ball bring this about at a much lower speed.', set: { shape: 'post', kmh: 230 } },
+      { do: 'Wind at 90 km/h', see: 'Wait for the numbers to settle, then note the drag and the coefficient below it, about 1.3.', set: { shape: 'post', kmh: 90, thick: 0, spin: 0, smoke: 'lines', picture: 'none' } },
+      { do: 'Now 230 km/h', see: 'The wind pushes more than six times as hard, yet the drag does not even double: the coefficient has fallen to a third or less. The air clings to the post for longer, and the wake gets narrow. On a real smooth post this happens at a somewhat lower speed, and the dimples on a golf ball bring it about much sooner still.', set: { shape: 'post', kmh: 230 } },
     ],
   },
   {
@@ -68,7 +86,7 @@ export const EXPERIMENTS: Experiment[] = [
     steps: [
       { do: 'Fly at a small angle', see: 'The smoke follows the wing all the way to the back. Note the lift.', set: { shape: 'wing', kmh: 120, angle: 4, thick: 0, smoke: 'lines', picture: 'none' } },
       { do: 'Raise the nose to 10°', see: 'More lift, and a little more drag.', set: { shape: 'wing', angle: 10 } },
-      { do: 'Raise it to 20°', see: 'The air lets go of the top. Drag shoots up and the lift shakes: the wing has stalled.', set: { shape: 'wing', angle: 20 } },
+      { do: 'Raise it to 20°', see: 'The air lets go of the top. Twice the angle brings hardly any more lift, but many times the drag, and both begin to shake: the wing has stalled.', set: { shape: 'wing', angle: 20 } },
       { do: 'See the pressure', see: 'Back at 8°. Blue is low pressure, red is high. The wing is pulled up from above more than it is pushed from below.', set: { shape: 'wing', angle: 8, picture: 'pressure' } },
     ],
   },
@@ -116,7 +134,7 @@ export const EXPERIMENTS: Experiment[] = [
     steps: [
       { do: 'Paint the pressure on the car', see: 'Red pushes, blue pulls. The nose is pushed back, and the whole tail is pulled back.', set: { shape: 'car', kmh: 100, angle: 0, ground: true, painted: true, picture: 'none', smoke: 'lines', rake: 'upright', view: 'corner' } },
       { do: 'Cut through the wake', see: 'The dark patch is air that the car drags along with it. The larger it is, the more fuel it takes.', set: { shape: 'car', painted: false, picture: 'speed', cut: 'along', cutAt: 0.5, view: 'side' } },
-      { do: 'Drive twice as fast', see: 'The coefficient changes little, but the force is about four times as large, and the power about eight times.', set: { shape: 'car', kmh: 200 } },
+      { do: 'Drive twice as fast', see: 'The force is more than three times as large, and the power about seven times. If the coefficient stayed the same it would be four and eight times, but it falls a little as the wind gets faster.', set: { shape: 'car', kmh: 200 } },
     ],
   },
   {
@@ -125,7 +143,7 @@ export const EXPERIMENTS: Experiment[] = [
     about: 'It stays up by throwing air down.',
     steps: [
       { do: 'Hang low over the ground', see: 'The air rushes down through both rotors, hits the ground and spreads.', set: { shape: 'helicopter', kmh: 15, angle: 0, engine: 1, ground: true, picture: 'speed', cut: 'along', cutAt: 0.5, smoke: 'lines', rake: 'upright', view: 'side' } },
-      { do: 'Fly forward', see: 'The stream bends back. It no longer reaches the ground under the aircraft but well behind it.', set: { shape: 'helicopter', kmh: 100 } },
+      { do: 'Fly forward', see: 'The stream bends back and trails off behind the aircraft, more and more level the faster it flies.', set: { shape: 'helicopter', kmh: 100 } },
     ],
   },
   {

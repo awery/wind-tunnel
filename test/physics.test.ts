@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AIR, ballDrag, countText, discPush, dynamicPressure, figures, finiteWing, forceText, inOpenAir, onGrid, postDrag, powerText, propellerThrust, type Conditions } from '../src/physics';
+import { AIR, areaIn, ballDrag, countText, discPush, dynamicPressure, figures, finiteWing, forceText, inOpenAir, onGrid, postDrag, powerText, propellerThrust, rulerOf, type Conditions } from '../src/physics';
 
 const post: Conditions = { speed: 10, fastest: 40, cell: 0.005, top: 0.1, thinnest: 0.0012, thick: 0, length: 0.15, round: 0.15 };
 
@@ -79,19 +79,28 @@ describe('forces', () => {
     expect(propellerThrust(power, radius, 100)).toBeLessThan(t);
   });
 
-  it('spreads a thrust over a disc so that it adds up again', () => {
-    const [thrust, radius, speed, wind, depth] = [5000, 2, 30, 0.08, 3];
-    const push = discPush(thrust, radius, speed, wind, depth);
-    // a disc 40 cells across; the push is what flow3d gives each cell
-    const cells = 20;
-    let sum = 0;
-    for (let y = -cells; y <= cells; y++)
-      for (let x = -cells; x <= cells; x++) {
-        const r = Math.hypot(x, y) / cells;
-        if (r > 0.12 && r < 1) sum += push * (1 - r ** 4) * depth;
-      }
-    const ct = sum / (0.5 * wind * wind * Math.PI * cells * cells);
-    expect(ct / (thrust / (dynamicPressure(speed) * Math.PI * radius ** 2))).toBeCloseTo(1, 1);
+  it('takes off more lift for a wing that is long for its tunnel', () => {
+    const walls = { blocked: 0.1, filled: 0 };
+    const short = inOpenAir(0.02, 1, { ...walls, chord: 0.1 });
+    const long = inOpenAir(0.02, 1, { ...walls, chord: 0.5 });
+    expect(long.cl / short.cl).toBeCloseTo((1 - 0.2056 * 0.25) / (1 - 0.2056 * 0.01), 6);
+    expect(long.cd).toBeCloseTo(short.cd);
+  });
+
+  it('counts what a shape takes up, but a long one for no more than it narrows the way', () => {
+    const at = (filled: number) => inOpenAir(0.5, 0, { blocked: 0.1, chord: 0, filled }).cd;
+    expect(at(0.05)).toBeLessThan(at(0));
+    expect(at(0.05)).toBeCloseTo(0.5 / (1 + 0.05 + 0.25 * 0.5 * 0.1) ** 2);
+    // a train: far more volume than the air has to make way for
+    expect(at(0.6)).toBeCloseTo(at(0.1 / 0.9));
+  });
+
+  it('shares a thrust out among the cells of a disc', () => {
+    const [thrust, speed, wind, cell, shares] = [5000, 30, 0.08, 0.1, 700];
+    const push = discPush(thrust, speed, wind, cell, shares);
+    // in units of the pressure of the wind on one square metre
+    expect((push * shares * cell * cell) / (0.5 * wind * wind)).toBeCloseTo(thrust / dynamicPressure(speed));
+    expect(discPush(thrust, speed, wind, cell, 0)).toBe(0);
   });
 });
 
@@ -115,5 +124,23 @@ describe('text', () => {
     expect(powerText(745.7, 'us').unit).toBe('hp');
     expect(countText(2.3e6)).toBe('2.3 million');
     expect(countText(141000)).toBe('140,000');
+    expect(countText(2.5e8)).toBe('250 million');
+    expect(countText(1.2e9)).toBe('1,200 million');
+    expect(countText(0.42)).toBe('0.42');
+  });
+
+  it('finds a round length for the ruler', () => {
+    expect(rulerOf(0.7, 'metric')).toEqual({ length: 0.5, text: '50 cm' });
+    expect(rulerOf(3, 'metric')).toEqual({ length: 2, text: '2 m' });
+    expect(rulerOf(0.0071, 'metric').text).toBe('5 mm');
+    expect(rulerOf(3, 'us').text).toBe('5 ft');
+    expect(rulerOf(3, 'us').length).toBeCloseTo(1.524);
+    expect(rulerOf(0.2, 'us')).toEqual({ length: 0.127, text: '5 in' });
+    for (const most of [0.004, 0.03, 0.31, 0.9, 4.4, 70]) for (const u of ['metric', 'us'] as const) expect(rulerOf(most, u).length).toBeLessThanOrEqual(most);
+  });
+
+  it('knows areas in both units', () => {
+    expect(areaIn('metric')).toEqual({ unit: 'm²', factor: 1 });
+    expect(areaIn('us').factor).toBeCloseTo(1 / 0.3048 ** 2, 3);
   });
 });

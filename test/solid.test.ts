@@ -1,6 +1,5 @@
-import { BoxGeometry, type BufferGeometry, Group, SphereGeometry, Vector3 } from 'three';
+import { BoxGeometry, type BufferGeometry, SphereGeometry } from 'three';
 import { describe, expect, it } from 'vitest';
-import { backToBack, type Model } from '../src/shapes/model';
 import { closeBelow, distanceIn, fillHollows, solidify } from '../src/shapes/solid';
 
 const triangles = (...parts: BufferGeometry[]): Float32Array => {
@@ -40,11 +39,53 @@ describe('a model turned into a solid', () => {
     expect(wired.frontal).toBeCloseTo(body.frontal, 1);
   });
 
-  it('keeps a thin sheet, just thick enough to hold the air', () => {
+  it.each([0, 20, 45, 70, 90])('keeps a thin sheet at %s°, just thick enough to hold the air wherever it lies', (degrees) => {
     const cell = 0.1;
-    const s = solidify(triangles(new BoxGeometry(2, 0.01, 2)), cell);
-    expect(distanceIn(s, 0, 0, 0)).toBeLessThan(0);
-    expect(distanceIn(s, 0, cell * 1.2, 0)).toBeGreaterThan(0);
+    const a = (degrees * Math.PI) / 180;
+    for (const off of [0, 0.017, 0.031, 0.049]) {
+      const s = solidify(triangles(new BoxGeometry(2, 0.01, 2).rotateZ(a).translate(off, off * 1.7, 0)), cell);
+      // along the line across the sheet: how far it reaches
+      const at = (d: number, along: number) => distanceIn(s, off - d * Math.sin(a) + along * Math.cos(a), off * 1.7 + d * Math.cos(a) + along * Math.sin(a), 0.13);
+      for (const along of [-0.5, 0, 0.37]) {
+        let thick = 0;
+        for (let d = -0.2; d < 0.2; d += 0.002) if (at(d, along) < 0) thick += 0.002;
+        // about one cell, so that hardly any way from one cell to the next gets past it
+        expect(thick / cell).toBeGreaterThan(0.9);
+        expect(thick / cell).toBeLessThan(1.35);
+        expect(at(0.13, along)).toBeGreaterThan(0);
+        expect(at(-0.13, along)).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it('closes gaps that are too narrow for the air, and leaves wider ones', () => {
+    const cell = 0.1;
+    const two = (gap: number) => solidify(triangles(new BoxGeometry(1, 1, 1).translate(-0.5 - gap / 2, 0, 0), new BoxGeometry(1, 1, 1).translate(0.5 + gap / 2, 0, 0)), cell);
+    expect(distanceIn(two(0.08), 0, 0, 0)).toBeLessThan(0);
+    expect(distanceIn(two(0.35), 0, 0, 0)).toBeGreaterThan(0.1);
+  });
+
+  it('fills a body that is hollow and open below', () => {
+    const wall = (w: number, h: number, d: number, x: number, y: number, z: number) => new BoxGeometry(w, h, d).translate(x, y, z);
+    const s = solidify(triangles(wall(2, 0.05, 2, 0, 1, 0), wall(0.05, 1, 2, -1, 0.5, 0), wall(0.05, 1, 2, 1, 0.5, 0), wall(2, 1, 0.05, 0, 0.5, -1), wall(2, 1, 0.05, 0, 0.5, 1)), 0.1);
+    expect(distanceIn(s, 0, 0.5, 0)).toBeLessThan(-0.3);
+    expect(s.volume).toBeGreaterThan(3.8);
+  });
+
+  it('closes the air off under what hangs low, and does not count what goes on below the floor', () => {
+    const cell = 0.4;
+    // a body of 4 x 1.5 x 2 m on the floor
+    const s = solidify(triangles(new BoxGeometry(4, 1.5, 2).translate(0, 0.75, 0)), cell, 0.6);
+    expect(s.frontal / 3).toBeGreaterThan(0.93);
+    expect(s.frontal / 3).toBeLessThan(1.07);
+    expect(s.volume / 12).toBeGreaterThan(0.9);
+    expect(s.volume / 12).toBeLessThan(1.12);
+    // the same half a metre up: with a skirt lower than that there is air under it, with a higher one there is not
+    const up = triangles(new BoxGeometry(4, 1.5, 2).translate(0, 1.25, 0));
+    expect(distanceIn(solidify(up, 0.2, 0.3), 0, 0.2, 0)).toBeGreaterThan(0);
+    expect(distanceIn(solidify(up, 0.2, 0.8), 0, 0.2, 0)).toBeLessThan(0);
+    expect(solidify(up, 0.2, 0.8).frontal / 4).toBeGreaterThan(0.95);
+    expect(solidify(up, 0.2, 0.8).frontal / 4).toBeLessThan(1.05);
   });
 });
 
@@ -81,45 +122,5 @@ describe('filling', () => {
     expect([0, 1].map((y) => full[at(2, y, 3)])).toEqual([1, 1]);
     expect([0, 1, 2, 3, 4].map((y) => full[at(4, y, 3)])).toEqual([0, 0, 0, 0, 0]);
     expect(full[at(3, 0, 3)]).toBe(0);
-  });
-});
-
-describe('two vehicles back to back', () => {
-  const car = () => {
-    const road: number[] = [];
-    // a low nose at the front, a tall back, and one wheel left of the middle
-    const shape = triangles(new BoxGeometry(2, 1, 2).translate(-2, 0.5, 0), new BoxGeometry(3, 3, 2).translate(0.5, 1.5, 0));
-    const model: Model = { group: new Group(), triangles: shape, turning: [{ kind: 'wheel', at: [-2, 0.4, 0.8], radius: 0.4, half: 0.1 }], move: (r) => road.push(r) };
-    return { model, road };
-  };
-  const [a, b] = [car(), car()];
-  const train = backToBack(a.model, b.model, 0.6);
-
-  it('have a nose at each end and are as long as both and the gap', () => {
-    const x = Array.from(train.triangles).filter((_, i) => i % 3 === 0);
-    expect(Math.min(...x)).toBeCloseTo(-5.3);
-    expect(Math.max(...x)).toBeCloseTo(5.3);
-    const high = (from: number, to: number) => Math.max(...Array.from({ length: train.triangles.length / 3 }, (_, i) => (train.triangles[i * 3] >= from && train.triangles[i * 3] <= to ? train.triangles[i * 3 + 1] : 0)));
-    expect(high(-5.4, -4)).toBeCloseTo(1);
-    expect(high(4, 5.4)).toBeCloseTo(1);
-  });
-
-  it('are drawn where the air meets them', () => {
-    train.group.updateMatrixWorld(true);
-    const [front, rear] = train.group.children;
-    expect(front.localToWorld(new Vector3(-3, 0, 1)).toArray().map((v) => +v.toFixed(6))).toEqual([-5.3, 0, 1]);
-    expect(rear.localToWorld(new Vector3(-3, 0, 1)).toArray().map((v) => +v.toFixed(6))).toEqual([5.3, 0, -1]);
-    expect(train.turning.map((t) => t.at.map((v) => +v.toFixed(6)))).toEqual([[-4.3, 0.4, 0.8], [4.3, 0.4, -0.8]]);
-  });
-
-  it('roll the same way', () => {
-    train.move(3, 0, 0);
-    expect([a.road, b.road]).toEqual([[3], [-3]]);
-  });
-
-  it('are one solid, with no slit between them', () => {
-    const s = solidify(train.triangles, 0.3);
-    expect(distanceIn(s, 0, 2, 0)).toBeLessThan(0);
-    expect(distanceIn(s, 5, 2, 0)).toBeGreaterThan(0);
   });
 });

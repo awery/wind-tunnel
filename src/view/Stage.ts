@@ -93,7 +93,7 @@ export class Stage {
     this.fly = { t: 0, p0: this.camera.position.clone(), p1, t0: this.controls.target.clone(), t1: at.clone() };
   }
 
-  /** `draw` false: only follow the camera, the picture is made by somebody else. */
+  /** Move the camera on and draw what stands in the scene. */
   render(dt: number): void {
     if (this.fly) {
       const f = this.fly;
