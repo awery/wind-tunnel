@@ -1,0 +1,113 @@
+# Wind Tunnel
+
+Put a shape in moving air and watch the smoke show what the air does: how it splits round a wing, how swirls peel off a post in a regular row, what the wake behind a car or a cyclist looks like. Change the speed, the angle and the shape, and read lift and drag.
+
+The air is worked out live, on the graphics card, in the browser. The forces are measured from that simulated air, and where somebody has published a figure for the real thing, it stands beside them.
+
+## Running it
+
+Needs Node 20.19 or newer (or 22.12+), and a browser with WebGL2 on a real graphics chip. The one built into a laptop will do.
+
+```sh
+npm install
+npm run dev        # then open http://localhost:5203
+```
+
+| Command | What it does |
+|---|---|
+| `npm run build` | Check the types and build the static site into `dist/` |
+| `npm run preview` | Serve the built site |
+| `npm test` | Tests of everything that runs without a graphics card |
+| `npm run validate` | Run the tunnels on cases with known answers and print the table below (needs Chrome; add words such as `-- wing ball` to pick cases) |
+| `npm run thumbs` | Take the pictures on the shape cards again |
+| `npm run models` | Export the models again from the neighbouring projects (see [Where the shapes come from](#where-the-shapes-come-from)) |
+
+## Using it
+
+**Shapes.** The flat tunnel shows a thin slice of air in fine detail: a round post, three wings, a streamlined post, a square bar, a plate, two posts in a row and a bridge deck. The other one is a full tunnel you can look round: a car, one or two cyclists, a trophy truck, a blocky tank, a steam locomotive, a TGV, a Canadair, a helicopter, a wing with tips, a ball and a crate. The shape is part of the address, for example `#wing` or `#car`.
+
+**Draw your own.** The button above the shapes opens a sheet of paper. Draw an outline in one go; it closes by itself. More outlines make more parts, such as a wing with a flap. The drawing is kept in the browser.
+
+**Wind.** Speed, angle and spin act while the air runs. "Air" goes from real air to something like honey, which shows how much the stickiness of air matters. "Floor runs" moves the ground with the wind and turns the wheels, as on a real road. The aircraft have a control for their propellers or rotors.
+
+**Smoke and pictures.** Smoke comes as lines, as puffs or, in the flat tunnel, in two colours. Drag in the flat tunnel to blow smoke by hand. Behind it you can show the speed of the air, its pressure or its swirl; in the full tunnel that picture is a cut you can move, and the pressure can be painted on the shape.
+
+**Numbers.** Lift and drag in newtons, as coefficients, and the power it takes to push the shape through the air. They are averages: after every change the air needs a moment to settle, and the panel says when it has. A Reynolds number, the beat of the swirls and the slow motion factor are under "The air".
+
+**Try this.** Eleven small experiments set up the tunnel step by step and say what to look for.
+
+**Display.** Metric or US units, how fine the grid is, and how many lines of smoke. The first visit picks a grid to suit the graphics card. Space stops the air, R clears it.
+
+## How far to trust it
+
+What `npm run validate` measures on the medium grid. "Off by" is how far a value lies outside the published range.
+
+| Case | What | Here | Published | Off by |
+|---|---|---|---|---|
+| Round post, Reynolds number 20 | drag | 2.16 | 2 to 2.1 | +3% |
+| Round post, Reynolds number 40 | drag | 1.63 | 1.5 to 1.6 | +2% |
+| Round post, Reynolds number 100 | drag | 1.40 | 1.3 to 1.4 | within |
+| Round post, Reynolds number 100 | swirls (Strouhal number) | 0.169 | 0.16 to 0.17 | within |
+| Round post, 50 km/h | drag | 1.30 | 1.08 to 1.27 | +3% |
+| Round post, 230 km/h | drag | 0.36 | 0.29 to 0.34 | +7% |
+| Streamlined post, 50 km/h | drag | 0.20 | 0.04 to 0.08 | +150% |
+| Square bar | drag | 2.51 | 2 to 2.21 | +14% |
+| Flat plate | drag | 3.61 | 1.95 to 2.05 | +76% |
+| Wing (NACA 4412), 0° | lift | 0.35 | 0.34 to 0.46 | within |
+| Wing (NACA 4412), 4° | lift | 0.75 | 0.77 to 0.89 | −3% |
+| Wing (NACA 4412), 8° | lift | 1.05 | 1.14 to 1.26 | −8% |
+| Wing (NACA 4412), 12° | lift | 1.61 | 1.41 to 1.53 | +5% |
+| Wing (NACA 4412), 16° | lift | 1.14 | 1.39 to 1.51 | −18% |
+| Even wing (NACA 0012), 8° | lift | 0.78 | 0.8 to 0.92 | −2% |
+| Ball, 36 km/h | drag | 0.74 | 0.4 to 0.47 | +57% |
+| Ball, 130 km/h | drag | 0.39 | 0.09 to 0.1 | +282% |
+| Crate | drag | 1.11 | 1.05 to 1.07 | +4% |
+| Car | drag | 0.62 | 0.25 to 0.35 | +78% |
+| Cyclist, drag area in m² | drag | 0.54 | 0.24 to 0.33 | +63% |
+| Wing with tips, 10° | lift | 0.67 | 0.85 to 0.96 | −21% |
+
+What to keep in mind:
+
+- **Trust how things change more than any one figure.** That a tail cuts drag, that a wing stalls, that a second rider saves a lot: these come out right. The figures themselves are rougher. The second cyclist, for one, saves about 60% here, against 30 to 50% in published studies.
+- **Wings** come within about 10% of the measured lift until they stall. Their drag, and that of the streamlined post, reads several times too high: they have so little of it that the thin layer of slow air on their skin counts, and that is far thinner than a cell.
+- **Plates and bars seen from the end** can read too high in the flat tunnel. Real swirls break up along the length of the shape; in a slice they cannot. The flat plate suffers most.
+- **The fall in drag of a round post at high speed** is there, but where it lands depends on the grid: between 0.2 and 0.55 for a measured 0.3.
+- **Round shapes in three dimensions** (car, cyclist, ball) read about twice too much drag, since the air lets go of them too early on so coarse a grid. A fast ball reads four times too much. A finer grid helps a little: the car goes from 0.62 to 0.55.
+- **Lift near the ground** changes a good deal with the grid. The panel marks it as rough.
+- **Below the tank and the locomotives** the space between the wheels is closed off, for it is about one cell wide.
+- The helicopter's rotors and the Canadair's propellers are discs that push the air, not turning blades. The lift shown is that of the body alone.
+
+## How it works
+
+The simulation is a lattice Boltzmann method. Each cell of a grid holds how much air is on its way to each of its neighbours: 9 directions in the flat tunnel, 19 in the full one. A step moves all of it one cell on, then lets what met in each cell settle a little. How little decides how thick the air is. It needs no more than a look at the neighbours, which is what a graphics card does best.
+
+- **The grid** is written in WebGL2 fragment shaders with several textures at once. Only the difference from undisturbed air is stored, so that 16-bit numbers are enough.
+- **Small swirls** that fall between the cells are stood in for by a Smagorinsky model.
+- **The surface** lies between cells, at its true distance (Bouzidi's rule), so round shapes are not staircases. The force is what the air hands over to the surface, cell by cell.
+- **Thin layers along the surface** are far below a cell at the speed of a car. There the air may slide along the wall, more so the faster it goes, and less where the pressure climbs steeply. That last rule is what makes a wing stall. It was set by hand to match known wings and posts.
+- **The walls of the tunnel** squeeze the air past the shape. The readings are corrected for it with the formulas that real tunnels use.
+- **The wind on the grid** goes with the square root of the real one. In proportion, a tenth of the wind would take ten times as long to watch. So more wind looks like more, and what changes with it is the slow motion factor.
+- **3D models** are turned into a solid first. Holes narrower than a cell are closed, wires are left out, and thin sheets are made just thick enough to hold the air back.
+
+| Folder | What is in it |
+|---|---|
+| [src/flow](src/flow) | The two simulations, straight on WebGL2 |
+| [src/shapes](src/shapes) | The catalogue, outlines, models, and the way from a model to a solid |
+| [src/tunnel](src/tunnel) | A shape in its tunnel: scales, smoke, averages |
+| [src/view](src/view) | What is drawn: the flat view, and the scene in Three.js |
+| [src/ui](src/ui) | Panels, chart, drawing sheet, experiments |
+| [tools](tools) | Validation, pictures and the export of models; none of it is part of the site |
+
+## Where the figures come from
+
+- Post, square bar, plate, crate, streamlined post: [drag tables after White, Fluid Mechanics](https://volupe.com/support/c_d-and-c_l-calculation/).
+- Cars: [Wikipedia, Drag coefficient](https://en.wikipedia.org/wiki/Drag_coefficient).
+- Cyclists: [Crouch and others, Riding against the wind, 2017](https://link.springer.com/article/10.1007/s12283-017-0234-1).
+- Drag of a post against the Reynolds number: the usual textbook curve, read off by eye. Drag of a ball: Morrison's fit to measurements. Lift of the wing sections: Abbott & von Doenhoff, *Theory of Wing Sections*. **These three were written down from memory, not checked against the source**, and the values for the wings are approximate.
+- Lift of the wing with tips: lifting-line theory, worked out rather than measured.
+
+For the truck, the tank, the locomotives and the aircraft no figure was found, and the panel says so.
+
+## Where the shapes come from
+
+The steam locomotive and the TGV are from Engine Workbench, the trophy truck from Baja Racer, the blocky tank from Block Breaker, the Canadair and the helicopter from Fire Fighter. They were exported once into [public/models](public/models), so this project runs without the others. `npm run models` makes them again if those projects lie next to this one. The car, the cyclists and the wings are built in code here. The look of the panels follows Engine Workbench.
