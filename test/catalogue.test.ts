@@ -37,6 +37,12 @@ describe('the catalogue', () => {
     }
   });
 
+  it.each(SOLIDS.filter((s) => s.angle?.axis === 'yaw').map((s) => [s.id, s] as const))('%s stays clear of the walls when it is turned', (_, s) => {
+    const { min, max } = s.angle!;
+    const out = (s.length / 2) * Math.sin((Math.max(-min, max) * Math.PI) / 180);
+    expect(out).toBeLessThan(0.85 * s.room.side);
+  });
+
   it('keeps a slot open between wing and flap', () => {
     const [main, flap] = shapeById('flap')!.kind === 'flat' ? (shapeById('flap') as (typeof FLATS)[0]).loops : [];
     const gap = Math.min(...flap.map(([x, y]) => distanceAt([main], x, y)));

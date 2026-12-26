@@ -110,4 +110,4 @@ For the truck, the tank, the locomotives and the aircraft no figure was found, a
 
 ## Where the shapes come from
 
-The steam locomotive and the TGV are from Engine Workbench, the trophy truck from Baja Racer, the blocky tank from Block Breaker, the Canadair and the helicopter from Fire Fighter. They were exported once into [public/models](public/models), so this project runs without the others. `npm run models` makes them again if those projects lie next to this one. The car, the cyclists and the wings are built in code here. The look of the panels follows Engine Workbench.
+The steam locomotive and the TGV are from Engine Workbench (the TGV is its power car twice, back to back), the trophy truck from Baja Racer, the blocky tank from Block Breaker, the Canadair and the helicopter from Fire Fighter. They were exported once into [public/models](public/models), so this project runs without the others. `npm run models` makes them again if those projects lie next to this one. The car, the cyclists and the wings are built in code here. The look of the panels follows Engine Workbench.

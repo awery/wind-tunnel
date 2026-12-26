@@ -83,8 +83,57 @@ interface Marks {
 
 const loader = new GLTFLoader();
 
-export async function fromFile(name: string): Promise<Model> {
-  const { scene } = await loader.loadAsync(`${import.meta.env.BASE_URL}models/${name}.glb`);
+const sceneOf = async (name: string): Promise<THREE.Group> => (await loader.loadAsync(`${import.meta.env.BASE_URL}models/${name}.glb`)).scene;
+
+export const fromFile = async (name: string): Promise<Model> => fromScene(await sceneOf(name));
+
+/** A train of two of the same vehicle, from one file. */
+export async function trainOf(name: string, gap: number): Promise<Model> {
+  const scene = await sceneOf(name);
+  // the copy shares the shapes and the paint with the first
+  const copy = scene.clone(true);
+  return backToBack(fromScene(scene), fromScene(copy), gap);
+}
+
+/** Two vehicles on wheels coupled back to back, `gap` metres apart, so that there is a nose at each end. */
+export function backToBack(front: Model, rear: Model, gap: number): Model {
+  let back = -Infinity;
+  for (let i = 0; i < front.triangles.length; i += 3) back = Math.max(back, front.triangles[i]);
+  const shift = back + gap / 2;
+  front.group.position.x = -shift;
+  rear.group.position.x = shift;
+  rear.group.rotation.y = Math.PI;
+
+  // the bellows between them: folds, each a little narrower or wider than the last
+  const folds = 7;
+  const deep = (gap + 0.04) / folds;
+  const bellows = Array.from({ length: folds }, (_, i) => {
+    const inset = i % 2 ? 0.07 : 0;
+    return new THREE.BoxGeometry(deep, 2.5 - 2 * inset, 2.4 - 2 * inset).translate((i - (folds - 1) / 2) * deep, 2.05, 0);
+  });
+  const joint = new THREE.Group();
+  joint.add(mesh(bellows, paint(0x1d1f22, 0.9)));
+  const group = new THREE.Group();
+  group.add(front.group, rear.group, shaded(joint));
+
+  const [a, b, c] = [front.triangles, rear.triangles, trianglesOf(joint, nothing)];
+  const triangles = new Float32Array(a.length + b.length + c.length);
+  for (let i = 0; i < a.length; i++) triangles[i] = i % 3 === 0 ? a[i] - shift : a[i];
+  for (let i = 0; i < b.length; i++) triangles[a.length + i] = i % 3 === 0 ? shift - b[i] : i % 3 === 1 ? b[i] : -b[i];
+  triangles.set(c, a.length + b.length);
+  return {
+    group,
+    triangles,
+    turning: [...front.turning.map((t) => ({ ...t, at: [t.at[0] - shift, t.at[1], t.at[2]] as V3 })), ...rear.turning.map((t) => ({ ...t, at: [shift - t.at[0], t.at[1], -t.at[2]] as V3 }))],
+    move(road, turns, spin) {
+      front.move(road, turns, spin);
+      // this one runs backwards
+      rear.move(-road, turns, spin);
+    },
+  };
+}
+
+function fromScene(scene: THREE.Group): Model {
   const group = new THREE.Group();
   group.add(scene);
   group.updateMatrixWorld(true);

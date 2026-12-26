@@ -1,5 +1,6 @@
-import { BoxGeometry, type BufferGeometry, SphereGeometry } from 'three';
+import { BoxGeometry, type BufferGeometry, Group, SphereGeometry, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
+import { backToBack, type Model } from '../src/shapes/model';
 import { closeBelow, distanceIn, fillHollows, solidify } from '../src/shapes/solid';
 
 const triangles = (...parts: BufferGeometry[]): Float32Array => {
@@ -80,5 +81,45 @@ describe('filling', () => {
     expect([0, 1].map((y) => full[at(2, y, 3)])).toEqual([1, 1]);
     expect([0, 1, 2, 3, 4].map((y) => full[at(4, y, 3)])).toEqual([0, 0, 0, 0, 0]);
     expect(full[at(3, 0, 3)]).toBe(0);
+  });
+});
+
+describe('two vehicles back to back', () => {
+  const car = () => {
+    const road: number[] = [];
+    // a low nose at the front, a tall back, and one wheel left of the middle
+    const shape = triangles(new BoxGeometry(2, 1, 2).translate(-2, 0.5, 0), new BoxGeometry(3, 3, 2).translate(0.5, 1.5, 0));
+    const model: Model = { group: new Group(), triangles: shape, turning: [{ kind: 'wheel', at: [-2, 0.4, 0.8], radius: 0.4, half: 0.1 }], move: (r) => road.push(r) };
+    return { model, road };
+  };
+  const [a, b] = [car(), car()];
+  const train = backToBack(a.model, b.model, 0.6);
+
+  it('have a nose at each end and are as long as both and the gap', () => {
+    const x = Array.from(train.triangles).filter((_, i) => i % 3 === 0);
+    expect(Math.min(...x)).toBeCloseTo(-5.3);
+    expect(Math.max(...x)).toBeCloseTo(5.3);
+    const high = (from: number, to: number) => Math.max(...Array.from({ length: train.triangles.length / 3 }, (_, i) => (train.triangles[i * 3] >= from && train.triangles[i * 3] <= to ? train.triangles[i * 3 + 1] : 0)));
+    expect(high(-5.4, -4)).toBeCloseTo(1);
+    expect(high(4, 5.4)).toBeCloseTo(1);
+  });
+
+  it('are drawn where the air meets them', () => {
+    train.group.updateMatrixWorld(true);
+    const [front, rear] = train.group.children;
+    expect(front.localToWorld(new Vector3(-3, 0, 1)).toArray().map((v) => +v.toFixed(6))).toEqual([-5.3, 0, 1]);
+    expect(rear.localToWorld(new Vector3(-3, 0, 1)).toArray().map((v) => +v.toFixed(6))).toEqual([5.3, 0, -1]);
+    expect(train.turning.map((t) => t.at.map((v) => +v.toFixed(6)))).toEqual([[-4.3, 0.4, 0.8], [4.3, 0.4, -0.8]]);
+  });
+
+  it('roll the same way', () => {
+    train.move(3, 0, 0);
+    expect([a.road, b.road]).toEqual([[3], [-3]]);
+  });
+
+  it('are one solid, with no slit between them', () => {
+    const s = solidify(train.triangles, 0.3);
+    expect(distanceIn(s, 0, 2, 0)).toBeLessThan(0);
+    expect(distanceIn(s, 5, 2, 0)).toBeGreaterThan(0);
   });
 });
