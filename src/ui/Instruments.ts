@@ -4,10 +4,63 @@ import { FlatTunnel } from '../tunnel/flat';
 import { SolidTunnel } from '../tunnel/solid';
 import { DRAG, LIFT, SIDE } from '../view/paint';
 import { Chart } from './Chart';
-import { h, setText } from './dom';
+import { h, icon, ICONS, setText } from './dom';
+import { explain, type Moment, type Told, type Topic } from './explain';
+
+/** What a number means and how it is worked out, with the numbers of the moment. */
+class About {
+  readonly el: HTMLElement;
+  private results: { with: HTMLElement; result: HTMLElement }[] = [];
+  private shown = '';
+
+  constructor(tag: 'div' | 'dd', id: string) {
+    this.el = h(tag, { class: 'about', attrs: { id } });
+    this.el.hidden = true;
+  }
+
+  put({ text, sums, after }: Told): void {
+    // the words are only put together again when they change, so that they can be read and selected in peace
+    const key = JSON.stringify([text, after, sums.map((s) => [s.name, s.rule])]);
+    if (key !== this.shown) {
+      this.shown = key;
+      const paragraph = (t: string) => h('p', { text: t });
+      this.results = sums.map(() => ({ with: h('div', { class: 'sum-line' }), result: h('div', { class: 'sum-line sum-result' }) }));
+      this.el.replaceChildren(
+        ...text.map(paragraph),
+        ...sums.map((s, i) => h('div', { class: 'sum' }, h('div', { class: 'sum-name', text: s.name }), h('div', { class: 'sum-line', text: s.rule }), this.results[i].with, this.results[i].result)),
+        ...after.map(paragraph),
+      );
+    }
+    sums.forEach((s, i) => {
+      setText(this.results[i].with, s.with);
+      setText(this.results[i].result, s.result);
+    });
+  }
+
+  /** Nothing is measured: the words stay, the numbers go. */
+  wait(): void {
+    for (const r of this.results) for (const el of [r.with, r.result]) setText(el, '–');
+  }
+}
+
+/** The name of a number, as a button that opens what is to be said about it. */
+function ask(name: string, about: string): HTMLButtonElement {
+  const b = h('button', { class: 'ask', title: 'What this is, and how it is worked out', attrs: { 'aria-expanded': 'false', 'aria-controls': about } }, h('span', { text: name }));
+  b.append(icon(ICONS.info, 13));
+  return b;
+}
+
+/** Let a press anywhere on a row count, but not the end of selecting some of its text. */
+function press(row: HTMLElement, act: () => void): void {
+  row.addEventListener('click', (e) => {
+    const over = getSelection();
+    if ((e.target as Element).closest('button') || !over || over.isCollapsed) act();
+  });
+}
 
 interface Force {
   el: HTMLElement;
+  ask: HTMLButtonElement;
   put(force: { number: string; unit: string }, small: string): void;
   show(on: boolean): void;
 }
@@ -16,10 +69,12 @@ function force(name: string, colour: string | null): Force {
   const number = h('span', { class: 'force-number' });
   const unit = h('span', { class: 'force-unit' });
   const small = h('div', { class: 'force-small' });
-  const label = h('div', { class: 'force-label' }, colour !== null && h('i', { style: { background: colour } }), name);
+  const button = ask(name, 'about-force');
+  const label = h('div', { class: 'force-label' }, colour !== null && h('i', { style: { background: colour } }), button);
   const el = h('div', { class: 'force' }, label, h('div', { class: 'force-value' }, number, unit), small);
   return {
     el,
+    ask: button,
     put(f, s) {
       setText(number, f.number);
       setText(unit, f.unit);
@@ -97,33 +152,80 @@ export class Instruments {
   private readonly chart = new Chart();
   private readonly rows = new Map<string, { row: HTMLElement; name: HTMLElement; value: HTMLElement }>();
   private readonly table = h('dl', { class: 'facts' });
+  /** everything there is something to say about; the forces share one place for it, below them */
+  private readonly topics = new Map<Topic, { about: About; ask: HTMLButtonElement; row: HTMLElement }>();
+  private readonly aboutForce = new About('div', 'about-force');
+  private readonly open = new Set<Topic>();
+  private moment: Moment | null = null;
   private next = 0;
 
   constructor() {
     this.el = h(
       'aside',
       { class: 'instruments', attrs: { 'aria-label': 'Instruments' } },
-      h('section', {}, h('h3', { text: 'Forces' }), h('div', { class: 'forces' }, this.drag.el, this.lift.el, this.side.el, this.first.el, this.second.el), this.rough, this.settle),
-      h('section', {}, h('h3', { text: 'Here and in the real world' }), this.dragBeside.el, this.liftBeside.el, this.why, this.none),
-      h('section', {}, h('h3', { text: 'Over time' }), this.chart.el),
+      h('section', {}, h('h3', { text: 'Forces' }), h('div', { class: 'forces' }, this.drag.el, this.lift.el, this.side.el, this.first.el, this.second.el, this.aboutForce.el), this.rough, this.settle),
+      h('section', {}, ...this.heading('compare', 'Here and in the real world'), this.dragBeside.el, this.liftBeside.el, this.why, this.none),
+      h('section', {}, ...this.heading('chart', 'Over time'), this.chart.el),
       h('section', {}, h('h3', { text: 'The air' }), this.table),
     );
-    const facts: [string, string, string][] = [
-      ['slow', 'Shown slower by', 'Most air moves too fast to follow. This is how many times the picture is slowed down, or speeded up.'],
-      ['reynolds', 'Reynolds number', 'How much the push of the air outweighs its stickiness. Flows with the same number look the same, whatever their size.'],
-      ['reached', 'Reynolds number on the grid', 'The simulation cannot make its air as thin as real air. The finest swirls are missing, and round shapes read somewhat too much drag.'],
-      ['beat', 'Swirls', 'How often a pair of swirls leaves the shape.'],
-      ['power', 'Power against the drag', 'What it takes to push the shape through the air at this speed.'],
-      ['glide', 'Lift for each part of drag', 'The higher, the better the wing.'],
-      ['pressure', 'Pressure of the wind', 'The push of the wind on each square metre when it is brought to a stop.'],
+    for (const [topic, f] of [['drag', this.drag], ['lift', this.lift], ['side', this.side], ['first', this.first], ['second', this.second]] as const) this.listen(topic, this.aboutForce, f.ask, f.el, f.el);
+    const facts: [Topic, string][] = [
+      ['slow', 'Shown slower by'],
+      ['reynolds', 'Reynolds number'],
+      ['reached', 'Reynolds number on the grid'],
+      ['beat', 'Swirls'],
+      ['power', 'Power against the drag'],
+      ['glide', 'Lift for each part of drag'],
+      ['pressure', 'Pressure of the wind'],
     ];
-    for (const [key, name, hint] of facts) {
+    for (const [key, name] of facts) {
+      const about = new About('dd', `about-${key}`);
+      const button = ask(name, about.el.id);
       const value = h('dd');
-      const term = h('dt', { text: name });
-      const row = h('div', { title: hint }, term, value);
-      this.rows.set(key, { row, name: term, value });
+      const line = h('div', { class: 'fact' }, h('dt', {}, button), value);
+      const row = h('div', {}, line, about.el);
+      this.rows.set(key, { row, name: button.firstElementChild as HTMLElement, value });
+      this.listen(key, about, button, line, row);
       this.table.append(row);
     }
+    // not every shape has these: they wait for one that does
+    for (const f of [this.side, this.first, this.second]) f.show(false);
+    for (const key of ['beat', 'power', 'glide']) this.fact(key, null);
+    this.rough.hidden = true;
+  }
+
+  /** The heading of a section, with something to say about all of it. */
+  private heading(topic: Topic, name: string): HTMLElement[] {
+    const about = new About('div', `about-${topic}`);
+    const button = ask(name, about.el.id);
+    const head = h('h3', {}, button);
+    this.listen(topic, about, button, head, head);
+    return [head, about.el];
+  }
+
+  private listen(topic: Topic, about: About, button: HTMLButtonElement, line: HTMLElement, row: HTMLElement): void {
+    this.topics.set(topic, { about, ask: button, row });
+    press(line, () => {
+      const was = this.open.has(topic);
+      // of those that share a place, only one can be open
+      for (const [other, t] of this.topics) if (t.about === about) this.open.delete(other);
+      if (!was) this.open.add(topic);
+      this.tell();
+    });
+  }
+
+  /** Show what is asked for, and keep its numbers up to date. */
+  private tell(): void {
+    const showing = new Set<About>();
+    for (const [topic, { about, ask: button, row }] of this.topics) {
+      const on = this.open.has(topic);
+      button.setAttribute('aria-expanded', String(on));
+      row.classList.toggle('open', on);
+      if (!on || row.hidden || !this.moment) continue;
+      showing.add(about);
+      about.put(explain(topic, this.moment));
+    }
+    for (const { about } of this.topics.values()) about.el.hidden = !showing.has(about);
   }
 
   private fact(key: string, text: string | null): void {
@@ -139,6 +241,7 @@ export class Instruments {
     for (const f of [this.drag, this.lift, this.side, this.first, this.second]) f.put({ number: '–', unit: '' }, '');
     for (const { value } of this.rows.values()) setText(value, '–');
     this.chart.put([], 1, 1);
+    for (const { about } of this.topics.values()) about.wait();
   }
 
   /** Bring the numbers up to date, some five times a second. `rate` is real seconds to a second on the screen. */
@@ -218,5 +321,12 @@ export class Instruments {
     this.fact('power', !solid ? null : r ? `${p.number} ${p.unit}` : '–');
     this.fact('glide', r && shape.angle?.axis === 'pitch' && Math.abs(r.lift) > 0.1 && r.drag > 0.001 && shape.round >= shape.length ? figures(r.lift / r.drag) : null);
     this.fact('pressure', `${figures(q * pressureIn(units).factor)} ${pressureIn(units).unit}`);
+    this.moment = {
+      units, solid, speed: now.speed, size: area, dragArea: !!byArea, length: shape.length, lengthName: shape.lengthName, reading: r, rate,
+      sizeName: solid ? (t.shape.areaName ?? 'area seen from the front') : shape.lengthName,
+      reynolds: grid.reynolds, reached: grid.reached, thick: now.thick > 0.001, slides: grid.slip > 0,
+      beat: (beat * now.speed) / shape.length, height: solid ? 0 : t.seen, window: t.meter.o.window,
+    };
+    this.tell();
   }
 }

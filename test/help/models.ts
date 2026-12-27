@@ -1,7 +1,7 @@
 import type { Group } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type { Solid } from '../../src/shapes/catalogue';
-import { backToBack, ball, car, cube, cyclists, fromScene, type Model, wing } from '../../src/shapes/model';
+import { backToBack, ball, cube, cyclists, ex30, fromScene, golf, type Model, multivan, wing } from '../../src/shapes/model';
 
 /** One of the exported models, without its pictures: there is nothing here to draw them with. */
 async function sceneOf(name: string): Promise<Group> {
@@ -29,7 +29,9 @@ async function sceneOf(name: string): Promise<Group> {
 
 /** The same models as the catalogue loads, but read from the disk. */
 const MADE: Record<string, () => Model | Promise<Model>> = {
-  car,
+  golf,
+  ex30,
+  multivan,
   cyclist: () => cyclists([{ x: 0, shirt: 0 }]),
   cyclists: () => cyclists([{ x: -0.92, shirt: 0 }, { x: 0.92, shirt: 0 }]),
   tgv: async () => backToBack(fromScene(await sceneOf('tgv')), fromScene(await sceneOf('tgv')), { gap: 0.5, width: 2.4, bottom: 0.8, top: 3.3 }),

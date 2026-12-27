@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mesh, paint, type V3 } from './loft';
-import { buildCar, wheel, WHEEL as CAR_WHEEL } from './car';
 import { bikeWheel, buildCyclist, WHEEL as BIKE_WHEEL } from './cyclist';
+import { buildEx30, wheel as ex30Wheel, WHEEL as EX30_WHEEL } from './ex30';
+import { buildGolf, wheel as golfWheel, WHEEL as GOLF_WHEEL } from './golf';
+import { buildMultivan, wheel as vanWheel, WHEEL as VAN_WHEEL } from './multivan';
 import { type Loop, naca } from './outline';
 
 /** Something that turns: a wheel, a propeller or a rotor. In metres, in the model's axes. */
@@ -197,20 +199,26 @@ export function fromScene(scene: THREE.Group): Model {
   return { group: shaded(group), triangles, turning, move: (road, turns) => movers.forEach((f) => f(road, turns)) };
 }
 
-export function car(): Model {
-  const group = buildCar();
+/** A body on four wheels, all of them alike. */
+function onWheels(group: THREE.Group, make: () => THREE.Group, { r, width, front, rear, z }: typeof GOLF_WHEEL): Model {
   const wheels: THREE.Group[] = [];
   const turning: Turning[] = [];
-  for (const x of [CAR_WHEEL.front, CAR_WHEEL.rear])
+  for (const x of [front, rear])
     for (const s of [1, -1]) {
-      const w = wheel();
-      w.position.set(x, CAR_WHEEL.r, s * CAR_WHEEL.z);
+      const w = make();
+      w.position.set(x, r, s * z);
       group.add(w);
       wheels.push(w);
-      turning.push({ kind: 'wheel', at: [x, CAR_WHEEL.r, s * CAR_WHEEL.z], radius: CAR_WHEEL.r, half: CAR_WHEEL.width / 2 });
+      turning.push({ kind: 'wheel', at: [x, r, s * z], radius: r, half: width / 2 });
     }
-  return { group: shaded(group), triangles: trianglesOf(group, nothing), turning, move: (road) => wheels.forEach((w) => (w.rotation.z = road / CAR_WHEEL.r)) };
+  return { group: shaded(group), triangles: trianglesOf(group, nothing), turning, move: (road) => wheels.forEach((w) => (w.rotation.z = road / r)) };
 }
+
+export const golf = (): Model => onWheels(buildGolf(), golfWheel, GOLF_WHEEL);
+
+export const ex30 = (): Model => onWheels(buildEx30(), ex30Wheel, EX30_WHEEL);
+
+export const multivan = (): Model => onWheels(buildMultivan(), vanWheel, VAN_WHEEL);
 
 /** One rider, or several one behind the other. */
 export function cyclists(places: readonly { x: number; shirt: number }[]): Model {

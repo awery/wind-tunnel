@@ -1,7 +1,8 @@
-import { BoxGeometry, Euler, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, Quaternion, Vector3 } from 'three';
+import { BoxGeometry, type BufferGeometry, Euler, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, Quaternion, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
+import { divide } from '../src/shapes/bodywork';
 import { type Solid, SOLIDS } from '../src/shapes/catalogue';
-import { backToBack, car, fromScene, type Model, type Turning } from '../src/shapes/model';
+import { backToBack, ex30, fromScene, golf, type Model, multivan, type Turning } from '../src/shapes/model';
 import { distanceIn, solidify } from '../src/shapes/solid';
 import { boxFor, discShares, turnOf, wakeAt } from '../src/tunnel/solid';
 import { discPush, dynamicPressure } from '../src/physics';
@@ -66,8 +67,57 @@ describe('the models', () => {
     expect(hi).toEqual([10.5, 2.5, 0.5]);
   });
 
+  it.each([
+    ['Golf', golf, { length: 4.284, width: 1.789, mirrors: 2.073, height: 1.456, wheels: 2.636 }],
+    ['EX30', ex30, { length: 4.233, width: 1.838, mirrors: 2.032, height: 1.555, wheels: 2.65 }],
+    ['Multivan', multivan, { length: 4.973, width: 1.941, mirrors: 2.252, height: 1.907, wheels: 3.124 }],
+  ] as const)('%s has the size that its maker gives', (_, make, size) => {
+    const { triangles, turning } = make();
+    expect(triangles.every(Number.isFinite)).toBe(true);
+    const { lo, hi } = boundsOf(triangles);
+    const near = (here: number, real: number, by: number) => expect(Math.abs(here - real), `${here} for ${real}`).toBeLessThan(by);
+    // bumpers and badges stand out a little
+    near(hi[0] - lo[0], size.length, 0.025);
+    near(hi[2] - lo[2], size.mirrors, 0.012);
+    near(turning[2].at[0] - turning[0].at[0], size.wheels, 0.002);
+    // the roof without the aerial on it, and the body below the mirrors
+    let [roof, side] = [0, 0];
+    for (let i = 0; i < triangles.length; i += 3) {
+      if (triangles[i] > 0.3 && triangles[i] < 1) roof = Math.max(roof, triangles[i + 1]);
+      if (triangles[i + 1] < 0.8) side = Math.max(side, triangles[i + 2]);
+    }
+    near(roof, size.height, 0.006);
+    near(2 * side, size.width, 0.03);
+  });
+
+  it.each([['Golf', golf, 2.21], ['EX30', ex30, 2.43]] as const)('%s shows the wind as large a front as the real one', (_, make, area) => {
+    const here = solidify(make().triangles, 0.05).frontal;
+    expect(here / area).toBeGreaterThan(0.97);
+    expect(here / area).toBeLessThan(1.03);
+  });
+
+  it('cuts a body of two colours along a line, and loses nothing', () => {
+    const whole = new BoxGeometry(2, 1, 1, 3, 3, 3);
+    const parts = divide(whole, (x, y) => y - 0.3 * x - 0.1);
+    const area = (g: BufferGeometry) => {
+      const p = (g.index ? g.toNonIndexed() : g).getAttribute('position');
+      let sum = 0;
+      for (let i = 0; i < p.count; i += 3) {
+        const [a, b, c] = [0, 1, 2].map((k) => new Vector3().fromBufferAttribute(p, i + k));
+        sum += b.sub(a).cross(c.sub(a)).length() / 2;
+      }
+      return sum;
+    };
+    expect(area(parts[0]) + area(parts[1])).toBeCloseTo(area(whole), 6);
+    parts.forEach((g, k) => {
+      const p = g.getAttribute('position');
+      expect(p.count).toBeGreaterThan(0);
+      for (let i = 0; i < p.count; i++) expect((p.getY(i) - 0.3 * p.getX(i) - 0.1) * (k ? -1 : 1)).toBeGreaterThan(-1e-6);
+    });
+  });
+
   it('turns the wheels of the car the way it drives', () => {
-    const model = car();
+    const model = golf();
     const at = (road: number) => {
       model.move(road, 0, 0);
       model.group.updateMatrixWorld(true);

@@ -9,7 +9,9 @@ const state = (s: Shape) => ({ angle: s.angle?.start ?? 0, spin: 0, reynolds: (s
 describe('the catalogue', () => {
   it('gives every shape a name of its own', () => {
     expect(new Set(all.map((s) => s.id)).size).toBe(all.length);
-    expect(shapeById('car')?.name).toBe('Car');
+    expect(shapeById('golf')?.name).toBe('VW Golf 8');
+    // a link from before the Golf took its place
+    expect(shapeById('car')?.id).toBe('golf');
     expect(shapeById('nothing')).toBeUndefined();
   });
 
@@ -41,9 +43,10 @@ describe('the catalogue', () => {
       const s = shapeById(id)!;
       return s.known({ ...state(s), ...more });
     };
-    // figures from all sorts of cars, and of struts
-    expect(at('car').drag!.range).toBe(true);
+    // figures from all sorts of riders, and of struts
+    expect(at('cyclist').drag!.range).toBe(true);
     expect(at('fairing').drag!.range).toBe(true);
+    expect(at('golf').drag!.range).toBeUndefined();
     expect(at('post').drag!.range).toBeUndefined();
     expect(at('wing').lift!.range).toBeUndefined();
     // near the speed at which the drag of a post drops there is a reason of its own for being off

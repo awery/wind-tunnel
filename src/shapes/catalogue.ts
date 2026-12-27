@@ -57,6 +57,8 @@ interface Common {
   spin?: number;
   /** length that the Reynolds number, and in the flat tunnel the coefficients, are based on, m */
   length: number;
+  /** what that length is, in a few words */
+  lengthName: string;
   /** size of the curves the air has to follow; 0 for a shape with sharp edges */
   round: number;
   /** lengths of wind to settle and to average over */
@@ -91,6 +93,8 @@ export interface Solid extends Common {
   ground?: 'road' | 'rails' | 'sand' | 'sea' | 'field';
   /** area the coefficients are based on, m2; without it, what the shape shows from the front */
   area?: number;
+  /** what that area is, where it is not what shows from the front */
+  areaName?: string;
   /** shown as drag area in m2 rather than as a coefficient */
   dragArea?: boolean;
   /** x that divides a first body from a second, m */
@@ -114,7 +118,6 @@ const DEG = Math.PI / 180;
 // ── sources ──
 
 const WHITE = { source: 'Drag tables after White, Fluid Mechanics', link: 'https://volupe.com/support/c_d-and-c_l-calculation/' };
-const WIKI = { source: 'Automobile drag coefficient, Wikipedia', link: 'https://en.wikipedia.org/wiki/Automobile_drag_coefficient' };
 const TEXTBOOK = { source: 'The usual textbook curve, read off by eye' };
 const MORRISON = { source: 'Fit by F. A. Morrison to wind tunnel measurements' };
 const ABBOTT = { source: 'Abbott & von Doenhoff, Theory of Wing Sections; approximate values' };
@@ -178,6 +181,7 @@ export const FLATS: Flat[] = [
     loops: [ellipse(0.075, 0.075, 0, 0, 160)],
     tunnel: 1.2,
     length: 0.15,
+    lengthName: 'thickness of the post',
     round: 0.15,
     settle: 14,
     window: 15,
@@ -195,6 +199,7 @@ export const FLATS: Flat[] = [
     loops: [naca(0.04, 0.4, 0.12)],
     tunnel: 2.05,
     length: 1,
+    lengthName: 'depth of the wing',
     round: 1,
     settle: 5,
     window: 3,
@@ -213,6 +218,7 @@ export const FLATS: Flat[] = [
     loops: [naca(0, 0.4, 0.12)],
     tunnel: 2.05,
     length: 1,
+    lengthName: 'depth of the wing',
     round: 1,
     settle: 5,
     window: 3,
@@ -231,6 +237,7 @@ export const FLATS: Flat[] = [
     loops: flapped(),
     tunnel: 2.2,
     length: 1,
+    lengthName: 'depth of the wing',
     round: 1,
     settle: 5,
     window: 4,
@@ -248,6 +255,7 @@ export const FLATS: Flat[] = [
     loops: [moved(scaled(naca(0, 0.4, 0.25), 0.6), -0.06, 0)],
     tunnel: 1.4,
     length: 0.15,
+    lengthName: 'thickness of the post',
     round: 0.6,
     settle: 24,
     window: 12,
@@ -266,6 +274,7 @@ export const FLATS: Flat[] = [
     loops: [rectangle(0.15, 0.15)],
     tunnel: 1.3,
     length: 0.15,
+    lengthName: 'side of the bar',
     round: 0,
     settle: 14,
     window: 15,
@@ -290,6 +299,7 @@ export const FLATS: Flat[] = [
     loops: [plate(0.2, 0.012)],
     tunnel: 1.8,
     length: 0.2,
+    lengthName: 'width of the plate',
     round: 0,
     settle: 14,
     window: 15,
@@ -308,6 +318,7 @@ export const FLATS: Flat[] = [
     split: 0,
     tunnel: 1.2,
     length: 0.12,
+    lengthName: 'thickness of a post',
     round: 0,
     settle: 30,
     window: 24,
@@ -325,6 +336,7 @@ export const FLATS: Flat[] = [
     loops: deck(),
     tunnel: 20,
     length: 11.9,
+    lengthName: 'width of the deck',
     round: 0,
     settle: 8,
     window: 8,
@@ -333,27 +345,71 @@ export const FLATS: Flat[] = [
   },
 ];
 
-const carDrag = between(0.25, 0.3, 'the average modern car', WIKI);
+/** Of the cars: from those who wrote about them when they were new. */
+const vanDrag = near(0.3, 0.03, 'as Volkswagen gives it', { source: 'auto motor und sport, 2021', link: 'https://www.auto-motor-und-sport.de/neuheiten/vw-bus-t7-multivan-2021-marktstart-fotos-daten-design-motoren-hybrid/' });
+const golfDrag = near(0.275, 0.03, 'as Volkswagen gives it', { source: 'auto motor und sport, 2019', link: 'https://www.auto-motor-und-sport.de/neuheiten/vw-golf-8-cockpit-motor-preis-bilder-marktstart/' });
+const ex30Drag = near(0.28, 0.03, 'as given for this car', { source: 'Goodwood Road & Racing, 2024', link: 'https://www.goodwood.com/grr/car-reviews/volvo/volvo-ex30-twin-motor-performance-ultra/' });
 
 export const SOLIDS: Solid[] = [
   {
     kind: 'solid',
-    id: 'car',
-    name: 'Car',
-    blurb: 'An everyday hatchback, 4.3 m long.',
+    id: 'golf',
+    name: 'VW Golf 8',
+    blurb: 'Volkswagen’s hatchback from 2019, 4.28 m long, after the maker’s own drawings.',
     watch: 'The air follows the roof, then lets go at the back edge. Most of the drag comes from the low pressure behind the tailgate.',
     speed: { min: 20 * KMH, max: 200 * KMH, start: 110 * KMH },
     angle: { min: -20, max: 20, start: 0, label: 'Side wind', axis: 'yaw' },
-    load: async () => (await import('./model')).car(),
+    load: async () => (await import('./model')).golf(),
     room: { front: 2.4, back: 6, side: 2.1, above: 2.3 },
     floor: 0,
     ground: 'road',
-    length: 4.3,
-    round: 4.3,
+    length: 4.28,
+    lengthName: 'length of the car',
+    round: 4.28,
     settle: 3,
     window: 3,
-    known: (s) => (s.angle === 0 && !s.thick ? { drag: carDrag } : {}),
-    unknown: 'The published range is for a car heading straight into the wind.',
+    known: (s) => (s.angle === 0 && !s.thick ? { drag: golfDrag } : {}),
+    unknown: 'The published figure is for a car heading straight into the wind.',
+  },
+  {
+    kind: 'solid',
+    id: 'ex30',
+    name: 'Volvo EX30',
+    blurb: 'Volvo’s small electric car from 2023, 4.23 m long, after the maker’s own drawings.',
+    watch: 'It is as long as the Golf but stands 10 cm taller. The spoiler carries the air on past the rear window before it lets go.',
+    speed: { min: 20 * KMH, max: 200 * KMH, start: 110 * KMH },
+    angle: { min: -20, max: 20, start: 0, label: 'Side wind', axis: 'yaw' },
+    load: async () => (await import('./model')).ex30(),
+    room: { front: 2.4, back: 6, side: 2.1, above: 2.4 },
+    floor: 0,
+    ground: 'road',
+    length: 4.23,
+    lengthName: 'length of the car',
+    round: 4.23,
+    settle: 3,
+    window: 3,
+    known: (s) => (s.angle === 0 && !s.thick ? { drag: ex30Drag } : {}),
+    unknown: 'The published figure is for a car heading straight into the wind.',
+  },
+  {
+    kind: 'solid',
+    id: 'multivan',
+    name: 'VW Multivan T7',
+    blurb: 'Volkswagen’s van from 2021, 4.97 m long, after the maker’s own drawings.',
+    watch: 'The sloping bonnet and windscreen lead the air up over the roof. Behind the tall, steep tail it leaves a wake as high as the van.',
+    speed: { min: 20 * KMH, max: 200 * KMH, start: 110 * KMH },
+    angle: { min: -20, max: 20, start: 0, label: 'Side wind', axis: 'yaw' },
+    load: async () => (await import('./model')).multivan(),
+    room: { front: 2.8, back: 7, side: 2.4, above: 2.9 },
+    floor: 0,
+    ground: 'road',
+    length: 4.97,
+    lengthName: 'length of the van',
+    round: 4.97,
+    settle: 3,
+    window: 3,
+    known: (s) => (s.angle === 0 && !s.thick ? { drag: vanDrag } : {}),
+    unknown: 'The published figure is for a van heading straight into the wind.',
   },
   {
     kind: 'solid',
@@ -368,6 +424,7 @@ export const SOLIDS: Solid[] = [
     floor: 0,
     ground: 'road',
     length: 1.7,
+    lengthName: 'length of the bicycle',
     // the trunk, where most of the drag is
     round: 0.45,
     settle: 4,
@@ -394,6 +451,7 @@ export const SOLIDS: Solid[] = [
     floor: 0,
     ground: 'road',
     length: 1.7,
+    lengthName: 'length of a bicycle',
     // the trunk, where most of the drag is
     round: 0.45,
     settle: 5,
@@ -415,6 +473,7 @@ export const SOLIDS: Solid[] = [
     floor: 0,
     ground: 'sand',
     length: 5.4,
+    lengthName: 'length of the truck',
     round: 0,
     settle: 3,
     window: 3,
@@ -435,6 +494,7 @@ export const SOLIDS: Solid[] = [
     skirt: 1.1,
     ground: 'field',
     length: 7.4,
+    lengthName: 'length of the tank',
     round: 0,
     settle: 3,
     window: 3,
@@ -455,6 +515,7 @@ export const SOLIDS: Solid[] = [
     skirt: 1.5,
     ground: 'rails',
     length: 15.2,
+    lengthName: 'length of the engine',
     round: 0,
     settle: 2.5,
     window: 2.5,
@@ -476,6 +537,7 @@ export const SOLIDS: Solid[] = [
     skirt: 1.2,
     ground: 'rails',
     length: 44.8,
+    lengthName: 'length of the train',
     round: 3,
     settle: 1.5,
     // in a side wind the drag sways slowly
@@ -494,8 +556,10 @@ export const SOLIDS: Solid[] = [
     load: async () => (await import('./model')).fromFile('canadair'),
     room: { front: 9, back: 22, side: 6, above: 7.5 },
     length: 19.8,
+    lengthName: 'length of the aircraft',
     round: 3,
     area: 100,
+    areaName: 'area of the wing',
     settle: 2.5,
     window: 2.5,
     engine: { label: 'Engines', kind: 'propeller', start: 0.5, each: 1.5e6, text: (s) => `${Math.round(s * 100)}%` },
@@ -515,6 +579,7 @@ export const SOLIDS: Solid[] = [
     floor: 9,
     ground: 'field',
     length: 16.4,
+    lengthName: 'length of the helicopter',
     round: 0,
     settle: 2.5,
     window: 2.5,
@@ -533,8 +598,10 @@ export const SOLIDS: Solid[] = [
     load: async () => (await import('./model')).wing(1, 3),
     room: { front: 0.9, back: 2.8, side: 0.9, above: 1.05 },
     length: 1,
+    lengthName: 'depth of the wing',
     round: 1,
     area: 3,
+    areaName: 'area of the wing',
     settle: 5,
     window: 3,
     known(s) {
@@ -555,6 +622,7 @@ export const SOLIDS: Solid[] = [
     load: async () => (await import('./model')).ball(0.11),
     room: { front: 0.3, back: 0.75, side: 0.27, above: 0.27 },
     length: 0.22,
+    lengthName: 'width of the ball',
     round: 0.22,
     area: Math.PI * 0.11 ** 2,
     settle: 8,
@@ -573,6 +641,7 @@ export const SOLIDS: Solid[] = [
     load: async () => (await import('./model')).cube(1),
     room: { front: 1.3, back: 3.2, side: 1.2, above: 1.2 },
     length: 1,
+    lengthName: 'side of the crate',
     round: 0,
     area: 1,
     settle: 7,
@@ -601,6 +670,7 @@ export function drawnShape(loops: Loop[]): Flat {
     loops,
     tunnel: 2.4,
     length: 1,
+    lengthName: 'length of the shape',
     round: 1,
     settle: 6,
     window: 6,
@@ -609,4 +679,7 @@ export function drawnShape(loops: Loop[]): Flat {
   };
 }
 
-export const shapeById = (id: string): Shape | undefined => [...FLATS, ...SOLIDS].find((s) => s.id === id);
+/** The Golf took the place of a car of no make, and links to that one still go round. */
+const ONCE: Record<string, string> = { car: 'golf' };
+
+export const shapeById = (id: string): Shape | undefined => [...FLATS, ...SOLIDS].find((s) => s.id === (ONCE[id] ?? id));

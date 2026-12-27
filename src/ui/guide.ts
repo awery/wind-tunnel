@@ -132,9 +132,9 @@ export const EXPERIMENTS: Experiment[] = [
     title: 'Where a car’s drag comes from',
     about: 'It is not only the front.',
     steps: [
-      { do: 'Paint the pressure on the car', see: 'Red pushes, blue pulls. The nose is pushed back, and the whole tail is pulled back.', set: { shape: 'car', kmh: 100, angle: 0, ground: true, painted: true, picture: 'none', smoke: 'lines', rake: 'upright', view: 'corner' } },
-      { do: 'Cut through the wake', see: 'The dark patch is air that the car drags along with it. The larger it is, the more fuel it takes.', set: { shape: 'car', painted: false, picture: 'speed', cut: 'along', cutAt: 0.5, view: 'side' } },
-      { do: 'Drive twice as fast', see: 'The force is more than three times as large, and the power about seven times. If the coefficient stayed the same it would be four and eight times, but it falls a little as the wind gets faster.', set: { shape: 'car', kmh: 200 } },
+      { do: 'Paint the pressure on the car', see: 'Red pushes, blue pulls. The nose is pushed back, and the whole tail is pulled back.', set: { shape: 'golf', kmh: 100, angle: 0, ground: true, painted: true, picture: 'none', smoke: 'lines', rake: 'upright', view: 'corner' } },
+      { do: 'Cut through the wake', see: 'The dark patch is air that the car drags along with it. The larger it is, the more fuel it takes.', set: { shape: 'golf', painted: false, picture: 'speed', cut: 'along', cutAt: 0.5, view: 'side' } },
+      { do: 'Drive twice as fast', see: 'The force is more than three times as large, and the power about seven times. If the coefficient stayed the same it would be four and eight times, but it falls a little as the wind gets faster.', set: { shape: 'golf', kmh: 200 } },
     ],
   },
   {

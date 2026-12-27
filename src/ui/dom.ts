@@ -42,6 +42,7 @@ export function icon(path: string, size = 16): SVGSVGElement {
 }
 
 export const ICONS = {
+  info: 'M12 3.5a8.5 8.5 0 100 17 8.5 8.5 0 000-17zM12 11v5.5M12 7.6v.01',
   play: 'M7 5l12 7-12 7z',
   pause: 'M8 5v14M16 5v14',
   reset: 'M4 12a8 8 0 108-8H7M7 4L4 7l3 3',

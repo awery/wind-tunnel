@@ -33,7 +33,9 @@ const cases = [
   shape('Ball, 36 km/h', 'ball'),
   shape('Ball, 130 km/h', 'ball', { speed: kmh(130) }),
   shape('Crate', 'cube'),
-  shape('Car', 'car'),
+  shape('VW Golf 8', 'golf'),
+  shape('Volvo EX30', 'ex30'),
+  shape('VW Multivan T7', 'multivan'),
   shape('Cyclist, drag area in m²', 'cyclist'),
   shape('Wing with tips, 10°', 'wing3', {}, 'lift'),
   // nothing published to hold these against, but there are limits: a spin must neither blow the grid up nor push forwards

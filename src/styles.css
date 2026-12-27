@@ -895,16 +895,102 @@ input[type='range']::-moz-range-thumb {
   font-variant-numeric: tabular-nums;
   pointer-events: none;
 }
-.facts div {
+.fact {
   display: flex;
   justify-content: space-between;
   gap: 10px;
   padding: 3px 0;
 }
+.fact,
+.force {
+  cursor: pointer;
+}
+
+/* ── what a number means ── */
+
+.ask {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  /* large enough to press, without taking more room */
+  margin: -4px -5px;
+  padding: 4px 5px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+}
+.ask .icon {
+  flex: none;
+  color: var(--border-strong);
+}
+.ask:focus-visible {
+  outline-offset: -2px;
+  border-radius: 4px;
+}
+.ask:hover,
+.fact:hover .ask,
+.force:hover .ask,
+.open .ask {
+  color: var(--text);
+}
+.ask:hover .icon,
+.fact:hover .icon,
+.force:hover .icon,
+.open .ask .icon {
+  color: var(--accent-strong);
+}
+.force.open {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.forces .about {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+.about {
+  display: grid;
+  gap: 8px;
+  margin: 2px 0 10px;
+  padding: 9px 10px 10px;
+  border-left: 2px solid var(--accent);
+  border-radius: 0 var(--radius) var(--radius) 0;
+  background: var(--surface-2);
+  color: #c4c4c4;
+  font-size: 12px;
+  text-align: left;
+  cursor: auto;
+}
+.sum {
+  padding: 7px 9px;
+  border-radius: 4px;
+  background: var(--bg);
+  font-variant-numeric: tabular-nums;
+}
+.sum-name {
+  color: var(--text);
+  font-weight: 600;
+}
+.sum-line {
+  position: relative;
+  padding-left: 14px;
+}
+.sum-line::before {
+  content: '=';
+  position: absolute;
+  left: 0;
+  color: var(--text-2);
+}
+.sum-result {
+  color: var(--text);
+  font-weight: 600;
+}
 .facts dt {
   color: var(--text-2);
 }
-.facts dd {
+.fact dd {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }

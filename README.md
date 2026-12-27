@@ -24,7 +24,7 @@ npm run dev        # then open http://localhost:5203
 
 ## Using it
 
-**Shapes.** The flat tunnel shows a thin slice of air in fine detail: a round post, three wings, a streamlined post, a square bar, a plate, two posts in a row and a bridge deck. The other one is a full tunnel you can look round: a car, one or two cyclists, a trophy truck, a blocky tank, a steam locomotive, a TGV, a Canadair, a helicopter, a wing with tips, a ball and a crate. The shape is part of the address, for example `#wing` or `#car`.
+**Shapes.** The flat tunnel shows a thin slice of air in fine detail: a round post, three wings, a streamlined post, a square bar, a plate, two posts in a row and a bridge deck. The other one is a full tunnel you can look round: a VW Golf 8, a Volvo EX30, a VW Multivan T7, one or two cyclists, a trophy truck, a blocky tank, a steam locomotive, a TGV, a Canadair, a helicopter, a wing with tips, a ball and a crate. The shape is part of the address, for example `#wing` or `#golf`.
 
 **Draw your own.** The button above the shapes opens a sheet of paper. Draw an outline in one go; it closes by itself. More outlines make more parts, such as a wing with a flap. With "Same above and below" it is enough to draw one half. The drawing is kept in the browser.
 
@@ -32,7 +32,7 @@ npm run dev        # then open http://localhost:5203
 
 **Smoke and pictures.** Smoke comes as lines, as puffs or, in the flat tunnel, in two colours. Drag in the flat tunnel to blow smoke by hand; scroll to zoom, and hold Shift, the right button or two fingers to move the picture. Behind it you can show the speed of the air, its pressure or its swirl; in the full tunnel that picture is a cut you can move, and the pressure can be painted on the shape.
 
-**Numbers.** Lift and drag in newtons, as coefficients, and the power it takes to push the shape through the air. They are averages: after every change the air needs a moment to settle, and the panel says when it has. A Reynolds number, the beat of the swirls and the slow motion factor are under "The air".
+**Numbers.** Lift and drag in newtons, as coefficients, and the power it takes to push the shape through the air. They are averages: after every change the air needs a moment to settle, and the panel says when it has. A Reynolds number, the beat of the swirls and the slow motion factor are under "The air". Press any of them, or the small "i" beside it, to read what it means and how it is worked out, with the numbers of that moment filled in.
 
 **Try this.** Eleven small experiments set up the tunnel step by step and say what to look for.
 
@@ -62,7 +62,9 @@ What `npm run validate` measures on the medium grid. "Off by" is how far a value
 | Ball, 36 km/h | drag | 0.74 | 0.4 to 0.47 | +57% |
 | Ball, 130 km/h | drag | 0.39 | 0.09 to 0.1 | +282% |
 | Crate | drag | 1.11 | 1.05 to 1.07 | +4% |
-| Car | drag | 0.58 | 0.25 to 0.3 | +93% |
+| VW Golf 8 | drag | 0.60 | 0.27 to 0.28 | +112% |
+| Volvo EX30 | drag | 0.60 | 0.27 to 0.29 | +109% |
+| VW Multivan T7 | drag | 0.62 | 0.29 to 0.31 | +101% |
 | Cyclist, drag area in m² | drag | 0.53 | 0.24 to 0.33 | +62% |
 | Wing with tips, 10° | lift | 0.62 | 0.85 to 0.96 | −27% |
 
@@ -74,7 +76,7 @@ What to keep in mind:
 - **Wings** in the flat tunnel come within about 10% of the measured lift until they stall. The wing with tips, in the full tunnel, reads a quarter to a third too low on every grid. On the medium one it is only two cells thick, so how it happens to lie between the cells matters too: its lift can jump by a quarter from one angle to the next. On “Fine” that is down to some 5%. The drag of wings, and that of the streamlined post, reads several times too high: they have so little of it that the thin layer of slow air on their skin counts, and that is far thinner than a cell.
 - **Plates and bars seen from the end** can read too high in the flat tunnel. Real swirls break up along the length of the shape; in a slice they cannot. The flat plate suffers most.
 - **The fall in drag of a round post at high speed** is there, but where it lands depends on the grid: between 0.2 and 0.55 for a measured 0.3.
-- **Round shapes in three dimensions** (car, cyclist, ball) read about twice too much drag, since the air lets go of them too early on so coarse a grid. A fast ball reads four times too much. A finer grid helps a little: on the setting “Fine” the car goes from 0.58 to 0.53.
+- **Round shapes in three dimensions** (cars, van, cyclist, ball) read about twice too much drag, since the air lets go of them too early on so coarse a grid. A fast ball reads four times too much. A finer grid helps a little: on the setting “Fine” the Golf goes from 0.60 to 0.53.
 - **Lift near the ground** changes a good deal with the grid. The panel marks it as rough.
 - **Below the tank and the locomotives** the space between the wheels is closed off, for it is about one cell wide.
 - The helicopter's rotors and the Canadair's propellers are discs that push the air, not turning blades. The lift shown is that of the body alone.
@@ -103,7 +105,9 @@ The simulation is a lattice Boltzmann method. Each cell of a grid holds how much
 ## Where the figures come from
 
 - Post, square bar, plate, crate, streamlined post: [drag tables after White, Fluid Mechanics](https://volupe.com/support/c_d-and-c_l-calculation/).
-- Cars: [Wikipedia, Automobile drag coefficient](https://en.wikipedia.org/wiki/Automobile_drag_coefficient).
+- VW Golf 8: 0.275, as Volkswagen gives it, from [auto motor und sport, 2019](https://www.auto-motor-und-sport.de/neuheiten/vw-golf-8-cockpit-motor-preis-bilder-marktstart/).
+- Volvo EX30: 0.28, from [Goodwood Road & Racing, 2024](https://www.goodwood.com/grr/car-reviews/volvo/volvo-ex30-twin-motor-performance-ultra/).
+- VW Multivan T7: 0.30, as Volkswagen gives it, from [auto motor und sport, 2021](https://www.auto-motor-und-sport.de/neuheiten/vw-bus-t7-multivan-2021-marktstart-fotos-daten-design-motoren-hybrid/).
 - Cyclists: [Crouch and others, Riding against the wind, 2017](https://link.springer.com/article/10.1007/s12283-017-0234-1).
 - Drag of a post against the Reynolds number: the usual textbook curve, read off by eye. Drag of a ball: Morrison's fit to measurements. Lift of the wing sections: Abbott & von Doenhoff, *Theory of Wing Sections*. **These three were written down from memory, not checked against the source**, and the values for the wings are approximate.
 - Lift of the wing with tips: lifting-line theory, worked out rather than measured.
@@ -112,4 +116,4 @@ For the truck, the tank, the locomotives and the aircraft no figure was found, a
 
 ## Where the shapes come from
 
-The steam locomotive and the TGV are from Engine Workbench (the TGV is its power car twice, back to back), the trophy truck from Baja Racer, the blocky tank from Block Breaker, the Canadair and the helicopter from Fire Fighter. They were exported once into [public/models](public/models), so this project runs without the others. `npm run models` makes them again if those projects lie next to this one. The car, the cyclists and the wings are built in code here. The look of the panels follows Engine Workbench.
+The steam locomotive and the TGV are from Engine Workbench (the TGV is its power car twice, back to back), the trophy truck from Baja Racer, the blocky tank from Block Breaker, the Canadair and the helicopter from Fire Fighter. They were exported once into [public/models](public/models), so this project runs without the others. `npm run models` makes them again if those projects lie next to this one. The cars, the cyclists and the wings are built in code here. The outlines of the cars were read off their makers' own drawings: the Golf's and the EX30's in the rescue sheets for fire brigades ([Volkswagen](https://euroncaprescuesheets.blob.core.windows.net/rescuesheets/Volkswagen/Volkswagen_Golf__Hatchback_2020_5d_GD_EN.pdf), [Volvo](https://euroncaprescuesheets.blob.core.windows.net/rescuesheets/Volvo/Volvo_EX30__SUV_2024_5d_Electric_EN.pdf)), the Multivan's in Volkswagen's [guide for body builders](https://storage.customized-solution.com/csp-public/content/Technische-Informationen/Multivan/Aufbaurichtlinie-T7-Multivan-DE-48-2024.pdf). Widths, lamps and trim follow photographs. The look of the panels follows Engine Workbench.

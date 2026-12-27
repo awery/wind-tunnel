@@ -106,3 +106,6 @@ export function mesh(parts: THREE.BufferGeometry[], material: THREE.Material): T
 }
 
 export const paint = (color: number, roughness = 0.45, metalness = 0.05): THREE.MeshStandardMaterial => new THREE.MeshStandardMaterial({ color, roughness, metalness });
+
+/** From one value to another in `n` even steps, both ends included. */
+export const steps = (a: number, b: number, n: number): number[] => Array.from({ length: n + 1 }, (_, i) => a + ((b - a) * i) / n);
