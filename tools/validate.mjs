@@ -40,7 +40,8 @@ const cases = [
   shape('Wing with tips, 10°', 'wing3', {}, 'lift'),
   // nothing published to hold these against, but there are limits: a spin must neither blow the grid up nor push forwards
   ...[0.5, 1, 3].map((spin) => ({ ...shape(`Spinning post, 230 km/h, ${spin}×`, 'post', { speed: kmh(230), spin }, 'drag', 'lift'), known: { drag: [0, 2], lift: [0, 4 * Math.PI] } })),
-  { ...shape('Spinning ball, 130 km/h, 0.05×', 'ball', { speed: kmh(130), spin: 0.05 }, 'drag', 'lift'), known: { drag: about(0.39), lift: [0, 0.1] } },
+  // so slow a spin has to leave the drag as it is without any
+  { ...shape('Spinning ball, 130 km/h, 0.05×', 'ball', { speed: kmh(130), spin: 0.05 }, 'drag', 'lift'), known: { drag: about(0.25), lift: [0, 0.1] } },
   { ...shape('Spinning ball, 130 km/h, 1×', 'ball', { speed: kmh(130), spin: 1 }, 'drag', 'lift'), known: { drag: [0.3, 1], lift: [0.1, 1] } },
 ];
 

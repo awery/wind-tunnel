@@ -59,24 +59,24 @@ What `npm run validate` measures on the medium grid. "Off by" is how far a value
 | Wing (NACA 4412), 12° | lift | 1.61 | 1.41 to 1.53 | +5% |
 | Wing (NACA 4412), 16° | lift | 1.44 | 1.39 to 1.51 | within |
 | Even wing (NACA 0012), 8° | lift | 0.78 | 0.8 to 0.92 | −2% |
-| Ball, 36 km/h | drag | 0.74 | 0.4 to 0.47 | +57% |
-| Ball, 130 km/h | drag | 0.39 | 0.09 to 0.1 | +282% |
+| Ball, 36 km/h | drag | 0.52 | 0.4 to 0.47 | +9% |
+| Ball, 130 km/h | drag | 0.25 | 0.09 to 0.1 | +145% |
 | Crate | drag | 1.11 | 1.05 to 1.07 | +4% |
-| VW Golf 8 | drag | 0.60 | 0.27 to 0.28 | +112% |
-| Volvo EX30 | drag | 0.60 | 0.27 to 0.29 | +109% |
-| VW Multivan T7 | drag | 0.62 | 0.29 to 0.31 | +101% |
-| Cyclist, drag area in m² | drag | 0.53 | 0.24 to 0.33 | +62% |
-| Wing with tips, 10° | lift | 0.62 | 0.85 to 0.96 | −27% |
+| VW Golf 8 | drag | 0.37 | 0.27 to 0.28 | +29% |
+| Volvo EX30 | drag | 0.40 | 0.27 to 0.29 | +40% |
+| VW Multivan T7 | drag | 0.43 | 0.29 to 0.31 | +40% |
+| Cyclist, drag area in m² | drag | 0.38 | 0.24 to 0.33 | +15% |
+| Wing with tips, 10° | lift | 0.72 | 0.85 to 0.96 | −15% |
 
 The same command checks what is not about any real shape: air over a floor that suddenly stops, which can be worked out exactly (within 3%), the same post in both tunnels (the same drag), and posts and balls that spin fast, where the forces have to stay within bounds.
 
 What to keep in mind:
 
-- **Trust how things change more than any one figure.** That a tail cuts drag, that a wing stalls, that a second rider saves a lot: these come out right. The figures themselves are rougher. The second cyclist, for one, saves about 60% here, against 30 to 50% in published studies.
-- **Wings** in the flat tunnel come within about 10% of the measured lift until they stall. The wing with tips, in the full tunnel, reads a quarter to a third too low on every grid. On the medium one it is only two cells thick, so how it happens to lie between the cells matters too: its lift can jump by a quarter from one angle to the next. On “Fine” that is down to some 5%. The drag of wings, and that of the streamlined post, reads several times too high: they have so little of it that the thin layer of slow air on their skin counts, and that is far thinner than a cell.
+- **Trust how things change more than any one figure.** That a tail cuts drag, that a wing stalls, that a second rider saves a lot: these come out right. The figures themselves are rougher. The second cyclist, for one, saves about half here, against 30 to 50% in published studies.
+- **Wings** in the flat tunnel come within about 10% of the measured lift until they stall. The wing with tips, in the full tunnel, has about a sixth too little lift on the medium grid and some 6% too little on “Fine”. On the medium one it is only two cells thick, so how it happens to lie between the cells matters too: at 13° the two grids differ by 15%. It loses lift from 13° to 19°, as a wing that stalls should, but gains it again past 20°, which is wrong. The drag of wings, and that of the streamlined post, reads several times too high: they have so little of it that the thin layer of slow air on their skin counts, and that is far thinner than a cell.
 - **Plates and bars seen from the end** can read too high in the flat tunnel. Real swirls break up along the length of the shape; in a slice they cannot. The flat plate suffers most.
 - **The fall in drag of a round post at high speed** is there, but where it lands depends on the grid: between 0.2 and 0.55 for a measured 0.3.
-- **Round shapes in three dimensions** (cars, van, cyclist, ball) read about twice too much drag, since the air lets go of them too early on so coarse a grid. A fast ball reads four times too much. A finer grid helps a little: on the setting “Fine” the Golf goes from 0.60 to 0.53.
+- **Round shapes in three dimensions** still read too much drag: the cars and the van some 30 to 40%, the cyclist 15%, and a fast ball reads two and a half times what it should. A finer grid hardly changes that: the Golf reads 0.37 on “Medium”, 0.36 on “Fine” and 0.37 on “Finest”. Part of what is left comes from the air on the grid, which is thicker than real air.
 - **Lift near the ground** changes a good deal with the grid. The panel marks it as rough.
 - **Below the tank and the locomotives** the space between the wheels is closed off, for it is about one cell wide.
 - The helicopter's rotors and the Canadair's propellers are discs that push the air, not turning blades. The lift shown is that of the body alone.
@@ -88,7 +88,10 @@ The simulation is a lattice Boltzmann method. Each cell of a grid holds how much
 - **The grid** is written in WebGL2 fragment shaders with several textures at once. Only the difference from undisturbed air is stored, so that 16-bit numbers are enough.
 - **Small swirls** that fall between the cells are stood in for by a Smagorinsky model.
 - **The surface** lies between cells, at its true distance (Bouzidi's rule), so round shapes are not staircases. The force is what the air hands over to the surface, cell by cell.
-- **Thin layers along the surface** are far below a cell at the speed of a car. There the air may slide along the wall, more so the faster it goes, and in the flat tunnel less where the pressure climbs steeply. That last rule is what makes a wing stall. It was set by hand to match known wings and posts. The full tunnel does without it, so there a wing goes on gaining lift up to 25°.
+- **Thin layers along the surface** are far below a cell at the speed of a car. There the air may slide along the wall, but not freely, and it lets go where the pressure climbs too steeply along the way.
+  - In the flat tunnel how much it slides depends on the speed, and the climb that makes a wing stall was set by hand to match known wings and posts.
+  - In the full tunnel both are worked out in each cell. The air slides just so fast that the wall holds it back as much as the law of the wall says (Werner and Wengle's form of it). It lets go when the climb is more than the slow layer bears: little while that is smooth (Thwaites), some twenty times as much once it is stirred up (Buri). None of these numbers was fitted to the shapes here. Buri's was written down from memory, but it matters little: 40% more or less changes the drag of the Golf by some 4%.
+  - Shapes with sharp edges do without it: there the air lets go at the edges, whatever its speed.
 - **The walls of the tunnel** squeeze the air past the shape. The readings are corrected for it with the formulas that real tunnels use. A long body such as a train is counted for no more than it narrows the way.
 - **The wind on the grid** goes with the square root of the real one. In proportion, a tenth of the wind would take ten times as long to watch. So more wind looks like more, and what changes with it is the slow motion factor.
 - **3D models** are turned into a solid first. Holes narrower than a cell are closed, wires are left out, and thin sheets are made just thick enough to hold the air back.

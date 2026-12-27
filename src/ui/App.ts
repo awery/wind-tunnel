@@ -690,7 +690,7 @@ export class App {
       this.toggles.arrows.el,
       this.toggles.bySpeed.el,
       h('h3', { text: 'How far to trust it' }),
-      h('p', { class: 'quiet', text: 'The air is worked out live on your graphics card, cell by cell. Nothing is looked up. The grid is too coarse for the thinnest layers of air along a surface, so these are replaced by a simple rule. In the flat tunnel, wings come within some 10% of the lift that others have measured until they stall, and posts within some 15% of the drag. A flat plate reads far too high, because its swirls cannot break up sideways as real ones do. The small drag of a wing or a streamlined post reads several times too high. In three dimensions, sharp-edged shapes come close, but round ones read about twice too much drag, and a fast ball more than that. The wing with tips has a quarter to a third too little lift, and on the coarser grids that jumps from one angle to the next.' }),
+      h('p', { class: 'quiet', text: 'The air is worked out live on your graphics card, cell by cell. Nothing is looked up. The grid is too coarse for the thinnest layers of air along a surface, so these are replaced by a simple rule. In the flat tunnel, wings come within some 10% of the lift that others have measured until they stall, and posts within some 15% of the drag. A flat plate reads far too high, because its swirls cannot break up sideways as real ones do. The small drag of a wing or a streamlined post reads several times too high. In three dimensions, sharp-edged shapes come close, but cars read some 30 to 40% too much drag, and a fast ball two and a half times what it should. The wing with tips has about a sixth too little lift, and on the coarser grids that jumps from one angle to the next.' }),
     );
   }
 

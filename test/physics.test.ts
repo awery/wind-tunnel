@@ -39,6 +39,22 @@ describe('from real air to the grid', () => {
     expect(onGrid({ ...post, speed: 70, fastest: 70, round: 0 }).slip).toBe(0);
     expect(onGrid({ ...post, speed: 70, fastest: 70, thick: 0.5 }).slip).toBe(0);
   });
+
+  it('lets the slow layer on a wall bear more once the wind is fast enough to stir it up', () => {
+    expect(onGrid({ ...post, speed: 10 }).bears).toBeCloseTo(0.2);
+    expect(onGrid({ ...post, speed: 100, fastest: 100 }).bears).toBeCloseTo(3.8);
+    const between = onGrid({ ...post, speed: 35 }).bears;
+    expect(between).toBeGreaterThan(0.2);
+    expect(between).toBeLessThan(3.8);
+  });
+
+  it('knows how thick real air would be on the grid, unless the air is made thicker', () => {
+    const g = onGrid(post);
+    expect((g.wind * post.length) / post.cell / g.real).toBeCloseTo(g.reynolds);
+    expect(g.real).toBeLessThan(g.thickness);
+    const syrup = onGrid({ ...post, thick: 0.5 });
+    expect(syrup.real).toBe(syrup.thickness);
+  });
 });
 
 describe('forces', () => {

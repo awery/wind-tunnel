@@ -274,10 +274,10 @@ export class SolidTunnel {
     now.angle = creep(now.angle, want.angle, 14 * dt);
     if (now.speed !== want.speed || now.thick !== want.thick || now.spin !== want.spin || now.engine !== want.engine || now.floor !== floor || now.angle !== want.angle) this.change(at);
     this.grid = this.conditions();
-    const { wind, thickness, slip, step } = this.grid;
+    const { wind, thickness, real, bears, step } = this.grid;
     this.place();
     const calm = hush(Math.sqrt(3) * Math.max(2 * this.box.ny, this.box.nz), this.flow.steps - this.stirred);
-    this.flow.advance(steps, { wind, thickness, slip, ground: now.floor, calm });
+    this.flow.advance(steps, { wind, thickness, skin: { real, span: this.shape.round / this.box.cell, bears }, ground: now.floor, calm });
     this.flow.refresh();
     this.travel += steps * wind;
     this.road += now.floor * now.speed * steps * step;

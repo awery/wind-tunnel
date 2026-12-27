@@ -90,7 +90,7 @@ function slice({ d, reynolds, nx, ny, settle, measure }: Case) {
     pivot: [nx * 0.3, ny / 2, deep / 2],
     floored: false,
   });
-  const air = { wind, thickness: (wind * d) / reynolds, slip: 0, ground: 0 };
+  const air = { wind, thickness: (wind * d) / reynolds, ground: 0 };
   const unit = d / wind;
   flow.advance(Math.round(unit * settle), air);
   const every = Math.max(1, Math.round(unit / 5));
@@ -135,7 +135,7 @@ const api = {
     flow.place({ ...STILL, distance: tex, corner: [0, 0, 0], sides: [1, 1, 1], scale: 1, pivot: [30, 16, 2], floored: true });
     flow.reset(wind);
     // not so long that the air which came in later gets as far as `x`
-    flow.advance(steps, { wind, thickness, slip: 0, ground: 0 });
+    flow.advance(steps, { wind, thickness, ground: 0 });
     const u = Array.from({ length: 24 }, (_, y) => flow.row(y, 2)[x * 4] / wind);
     flow.dispose();
     gl.deleteTexture(tex.tex);

@@ -10,8 +10,17 @@ export const AIR = { density: 1.225, viscosity: 1.48e-5 };
 const THICKEST = 0.24;
 /** The most the grid copes with. */
 const LIMIT = 0.4;
-/** How freely the air slides along a wall whose layer of slow air is far thinner than a cell. More than this is not stable. */
+/** How freely the air slides along a wall in the flat tunnel, whose layer of slow air is far thinner than a cell. More than this is not stable there. */
 const FREEST = 0.7;
+/**
+ * How steep a climb in pressure the layer of slow air on a wall bears before it comes to a stop and the air lets go. The climb is
+ * the rise over the size of the body, divided by density × speed², with the speed of the air that goes past.
+ *
+ * A smooth layer (Thwaites): it stops where θ²/ν · du/ds = −0.09. With θ² = 0.45 ν s/u, that is a climb of 0.2.
+ * One stirred up by small swirls (Buri): where θ/u · du/ds · (uθ/ν)^¼ = −0.06. With θ = 0.036 s (us/ν)^−⅕, that is 3.8.
+ * θ is how much of the wind the layer has lost, s how far it has come, for which the size of the body is taken.
+ */
+const BEARS = { smooth: 0.2, stirred: 3.8 };
 
 export function smoothstep(a: number, b: number, x: number): number {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
@@ -43,7 +52,12 @@ export interface OnGrid {
   step: number;
   /** cells squared per step */
   thickness: number;
+  /** how freely the air slides along a wall, in the flat tunnel */
   slip: number;
+  /** how thick real air would be on the grid, cells squared per step; as `thickness` when the air is made thicker */
+  real: number;
+  /** how steep a climb in pressure the slow layer on a wall bears, in the full tunnel */
+  bears: number;
   /** Reynolds number of the air asked for */
   reynolds: number;
   /** Reynolds number the grid works at */
@@ -64,8 +78,11 @@ export function onGrid(c: Conditions): OnGrid {
   const thickness = Math.min(LIMIT, Math.max(real, syrup, c.thinnest));
   const reached = (wind * c.length) / c.cell / thickness;
   const reynolds = c.thick > 0 ? reached : (speed * c.length) / AIR.viscosity;
-  const slip = c.thick > 0 || c.round <= 0 ? 0 : FREEST * smoothstep(5.3, 5.8, Math.log10((speed * c.round) / AIR.viscosity));
-  return { wind, step, thickness, slip, reynolds, reached };
+  // at a high Reynolds number the layer on the wall is stirred up before the air would let go
+  const stirred = c.round > 0 ? smoothstep(5.3, 5.8, Math.log10((speed * c.round) / AIR.viscosity)) : 0;
+  const slip = c.thick > 0 ? 0 : FREEST * stirred;
+  const bears = BEARS.smooth + stirred * (BEARS.stirred - BEARS.smooth);
+  return { wind, step, thickness, slip, real: c.thick > 0 ? thickness : real, bears, reynolds, reached };
 }
 
 /** Pressure of the wind brought to a stop, Pa. */

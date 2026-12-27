@@ -20,7 +20,10 @@ precision highp sampler2D;
 precision highp int;
 uniform sampler2D f0, f1, f2, f3, f4, geo;
 uniform vec3 wind;
-uniform float slip;
+/** how thick the air on the grid is, and how thick real air would be there, cells squared per step */
+uniform float thin, real;
+/** size of what the air has to follow round, cells (0: sharp edges, where it lets go by itself), and how steep a climb the layer on it bears */
+uniform float span, bears;
 /**
  * The floor: 0 when it stands, 1 when it runs with the wind. A floor that runs holds back no
  * air, so it is taken for one without friction. (To send the air back from it as from a wall
@@ -81,19 +84,67 @@ vec4 behind(ivec3 q) { return floored && q.y < 0 ? vec4(1.0) : geometry(q); }
 /** The surface of the body moves in its own plane of symmetry only: wheels turn, the rest stands. */
 vec3 surface(vec4 wall) { return turn * vec3(wall.zw, 0.0); }
 
-/**
- * How fast the air slides along the wall next to p, if that stands: see the flat tunnel. Here the wall does
- * not hold the air more where the pressure rises, so a wing in this tunnel does not stall as it should.
- */
-vec3 sliding(ivec3 p) {
-  if (slip <= 0.0) return vec3(0.0);
-  vec3 n = vec3(geometry(p + ivec3(1, 0, 0)).x - geometry(p - ivec3(1, 0, 0)).x,
-                geometry(p + ivec3(0, 1, 0)).x - geometry(p - ivec3(0, 1, 0)).x,
-                geometry(p + ivec3(0, 0, 1)).x - geometry(p - ivec3(0, 0, 1)).x);
+/** Whether q lies in the tunnel and outside the body. */
+bool air(ivec3 q) { return all(greaterThanEqual(q, ivec3(0))) && all(lessThan(q, SIZE)) && geometry(q).x > 0.0; }
+
+/** Pressure at q, as density less one. */
+float density(ivec3 q) {
+  ivec2 a = tile(q.z) + q.xy;
+  vec4 v = texelFetch(f0, a, 0) + texelFetch(f1, a, 0) + texelFetch(f2, a, 0) + texelFetch(f3, a, 0) + vec4(texelFetch(f4, a, 0).xyz, 0.0);
+  return (v.x + v.y + v.z + v.w) / SCALE;
+}
+
+/** Which way the wall next to p faces, and how the air there goes along it. */
+void past(ivec3 p, out vec3 n, out vec3 along) {
+  n = vec3(geometry(p + ivec3(1, 0, 0)).x - geometry(p - ivec3(1, 0, 0)).x,
+           geometry(p + ivec3(0, 1, 0)).x - geometry(p - ivec3(0, 1, 0)).x,
+           geometry(p + ivec3(0, 0, 1)).x - geometry(p - ivec3(0, 0, 1)).x);
   n /= max(length(n), 1e-6);
   vec3 u = wind;
   for (int i = 1; i < ${N}; i++) u += vec3(C[i]) * amount(i, p);
-  return slip * (u - n * dot(u, n));
+  along = u - n * dot(u, n);
+}
+
+/** Whether the layer of slow air on the wall is lost in the cells next to it. If not, the grid needs no help with it. */
+bool layered() { return span > 0.0 && real < thin; }
+
+/**
+ * Whether the air next to p lets go of the wall, from 0 to 1. The layer on the wall is slow, and where the pressure rises
+ * along the way it is the first to come to a stop. How much it bears depends on how fast the air goes past: the climb is
+ * taken over the size of the body and against that speed. The answer follows slowly, in the channel the 19 directions leave
+ * over. A real layer takes its time too, and one that changed its mind at every step would drum on the body.
+ */
+float letting(ivec3 p) {
+  if (!layered()) return 0.0;
+  vec3 n, along;
+  past(p, n, along);
+  float v = max(length(along), 1e-5);
+  // two cells on and two cells back, one cell off the wall
+  vec3 way = 2.0 * along / v, c = vec3(p) + 0.5 + n;
+  ivec3 on = ivec3(floor(c + way)), back = ivec3(floor(c - way));
+  float here = density(p), rise = 0.0, cells = 0.0;
+  if (air(on)) { rise += density(on) - here; cells += 2.0; }
+  if (air(back)) { rise += here - density(back); cells += 2.0; }
+  float climb = cells > 0.0 ? span * rise / (3.0 * cells * v * v) : 0.0;
+  float before = texelFetch(f4, tile(p.z) + p.xy, 0).w / SCALE;
+  return mix(before, smoothstep(0.7, 1.3, climb / bears), 0.01);
+}
+
+/**
+ * How fast the air slides along the wall next to p, if that stands, and in the last channel which share of its speed that is.
+ * The wall holds the air back as much as the law of the wall says it does in real air, and the grid, whose air is
+ * far thicker, would hold it back many times as much: so it may slide, just so fast that the two agree. Where the air has let go, it does not.
+ */
+vec4 sliding(ivec3 p, float s, float gone) {
+  if (!layered()) return vec4(0.0);
+  vec3 n, along;
+  past(p, n, along);
+  float v = max(length(along), 1e-5), y = max(s, 0.05);
+  // the law with the power of 1/7, as Werner and Wengle write it, and right at the wall plain friction
+  float friction = max(real * v / y, pow(v / 8.3, 1.75) * pow(real / y, 0.25));
+  float held = min(1.0, friction * y / (thin * v));
+  float share = (1.0 - held) * (1.0 - gone);
+  return vec4(share * along, share);
 }
 
 /** Whether this bit of the wall belongs to a wheel that turns. */
@@ -130,19 +181,18 @@ vec3 rim(ivec3 p, float s) {
 }
 
 /** What comes back in direction i from a wall that the air at p meets on its way to p - c. */
-float returning(int i, ivec3 p, float s, vec4 wall, vec3 slide, vec3 rolls) {
+float returning(int i, ivec3 p, float s, vec4 wall, vec4 slide, vec3 rolls) {
   int o = OPPOSITE[i];
   float t = share(s, wall);
   // What stands lets the air slide. A wheel takes only a thin layer along with it, by the same rule: were it to
   // drag a whole cell of air down into the corner before the tyre, that would push like a snow plough.
-  vec3 v = !turns(wall) ? slide : slide + (1.0 - slip) * (floored ? rolls : surface(wall));
+  vec3 v = !turns(wall) ? slide.xyz : slide.xyz + (1.0 - slide.w) * (floored ? rolls : surface(wall));
   float push = weight(t) * W[i] * dot(vec3(C[i]), v - wind);
   float back = amount(o, p);
   if (t < 0.5) {
     // one cell further from the wall, if there is air there: in a narrow gap there may be another wall, or the floor
     ivec3 q = p + C[i];
-    bool air = all(greaterThanEqual(q, ivec3(0))) && all(lessThan(q, SIZE)) && geometry(q).x > 0.0;
-    float further = air ? amount(o, q) : back;
+    float further = air(q) ? amount(o, q) : back;
     return 2.0 * t * back + (1.0 - 2.0 * t) * further + push;
   }
   return back / (2.0 * t) + (1.0 - 0.5 / t) * amount(i, p) + push;
@@ -226,7 +276,7 @@ void main() {
   o0 = o1 = o2 = o3 = o4 = vec4(0.0);
   if (p.z >= SIZE.z) return;
   vec4 g = texelFetch(geo, at, 0);
-  float f[${N}];
+  float f[${N}], gone = 0.0;
   if (g.y > 1.5 && g.y < 2.5) {
     vec3 u = surface(g);
     for (int i = 0; i < ${N}; i++) {
@@ -236,7 +286,8 @@ void main() {
   } else {
     bool near = g.y > 0.5 && g.y < 1.5;
     f[0] = amount(0, p);
-    vec3 slide = near ? sliding(p) : vec3(0.0);
+    if (near) gone = letting(p);
+    vec4 slide = near ? sliding(p, g.x, gone) : vec4(0.0);
     vec3 rolls = near ? rim(p, g.x) : vec3(0.0);
     for (int i = 1; i < ${N}; i++) {
       vec4 there = near ? behind(p - C[i]) : vec4(1.0);
@@ -248,6 +299,7 @@ void main() {
 ${SETTLE}
   }
 ${KEEP}
+  o4.w = gone * SCALE;
 }`;
 
 /** The push of the air on the body, cell by cell; in the last channel x once more, for what lies behind the dividing plane. */
@@ -260,7 +312,7 @@ void main() {
   o = vec4(0.0);
   vec4 g = texelFetch(geo, at, 0);
   if (p.z >= SIZE.z || g.y < 0.5 || g.y > 1.5) return;
-  vec3 slide = sliding(p);
+  vec4 slide = sliding(p, g.x, texelFetch(f4, at, 0).w / SCALE);
   vec3 rolls = rim(p, g.x);
   for (int i = 1; i < ${N}; i++) {
     vec4 wall = behind(p - C[i]);
@@ -392,10 +444,21 @@ export interface Body3D {
   split?: number;
 }
 
+/** The layer of slow air on a wall, where it is thinner than a cell. */
+export interface Skin {
+  /** how thick real air would be on the grid, cells squared per step */
+  real: number;
+  /** size of what the air has to follow round, cells; 0 for sharp edges */
+  span: number;
+  /** how steep a climb in pressure the layer bears before the air lets go: see physics.ts */
+  bears: number;
+}
+
 export interface Air3D {
   wind: number;
   thickness: number;
-  slip: number;
+  /** left out, the wall simply holds the air, as it does where the air is thick */
+  skin?: Skin;
   /** the floor, if there is one: 0 when it stands, 1 when it runs with the wind */
   ground: number;
   /** share of the pressure taken away each step, to silence sound */
@@ -441,7 +504,7 @@ export class Flow3D {
   private now = 0;
   private floored = false;
   private turn: number[] = [1, 0, 0, 0, 1, 0, 0, 0, 1];
-  private air: Air3D = { wind: 0, thickness: 0.01, slip: 0, ground: 0 };
+  private air: Air3D = { wind: 0, thickness: 0.01, ground: 0 };
 
   constructor(
     private readonly gl: GL,
@@ -490,8 +553,8 @@ export class Flow3D {
   }
 
   private get common(): Record<string, number | number[]> {
-    const { wind, slip, ground } = this.air;
-    return { wind: [wind, 0, 0], slip, ground, floored: this.floored ? 1 : 0, turn: this.turn };
+    const { wind, thickness, ground, skin } = this.air;
+    return { wind: [wind, 0, 0], thin: thickness, real: skin?.real ?? thickness, span: skin?.span ?? 0, bears: skin?.bears ?? 1, ground, floored: this.floored ? 1 : 0, turn: this.turn };
   }
 
   /** Undisturbed air everywhere, going at `wind`. */

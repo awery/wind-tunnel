@@ -296,7 +296,7 @@ export class Instruments {
         `Reads high, as expected: ${
           known.drag.apart ??
           (solid
-            ? 'the grid is too coarse for the thin layer of air that clings to a round shape, so the wake comes out too wide.'
+            ? 'the air on the grid is thicker than real air, so it lets go of a round shape too early and the wake comes out too wide.'
             : known.drag.high < 0.3
               ? 'the air on the grid is thicker than real air, so it rubs more.'
               : 'in a slice this thin the swirls cannot break up sideways, as they do in a real tunnel, and so they pull harder.')
@@ -324,7 +324,7 @@ export class Instruments {
     this.moment = {
       units, solid, speed: now.speed, size: area, dragArea: !!byArea, length: shape.length, lengthName: shape.lengthName, reading: r, rate,
       sizeName: solid ? (t.shape.areaName ?? 'area seen from the front') : shape.lengthName,
-      reynolds: grid.reynolds, reached: grid.reached, thick: now.thick > 0.001, slides: grid.slip > 0,
+      reynolds: grid.reynolds, reached: grid.reached, thick: now.thick > 0.001, slides: solid ? shape.round > 0 && grid.real < grid.thickness : grid.slip > 0,
       beat: (beat * now.speed) / shape.length, height: solid ? 0 : t.seen, window: t.meter.o.window,
     };
     this.tell();
