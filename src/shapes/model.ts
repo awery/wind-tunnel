@@ -6,6 +6,7 @@ import { buildEx30, wheel as ex30Wheel, WHEEL as EX30_WHEEL } from './ex30';
 import { buildGolf, wheel as golfWheel, WHEEL as GOLF_WHEEL } from './golf';
 import { buildMultivan, wheel as vanWheel, WHEEL as VAN_WHEEL } from './multivan';
 import { type Loop, naca } from './outline';
+import { buildPorsche917, FRONT, frontWheel, REAR, rearWheel } from './porsche917';
 
 /** Something that turns: a wheel, a propeller or a rotor. In metres, in the model's axes. */
 export interface Turning {
@@ -199,26 +200,40 @@ export function fromScene(scene: THREE.Group): Model {
   return { group: shaded(group), triangles, turning, move: (road, turns) => movers.forEach((f) => f(road, turns)) };
 }
 
-/** A body on four wheels, all of them alike. */
-function onWheels(group: THREE.Group, make: () => THREE.Group, { r, width, front, rear, z }: typeof GOLF_WHEEL): Model {
-  const wheels: THREE.Group[] = [];
+/** Two wheels, one on either side. */
+interface Axle {
+  make: () => THREE.Group;
+  x: number;
+  z: number;
+  r: number;
+  width: number;
+}
+
+/** A body on its wheels. */
+function onAxles(group: THREE.Group, axles: readonly Axle[]): Model {
+  const wheels: { group: THREE.Group; r: number }[] = [];
   const turning: Turning[] = [];
-  for (const x of [front, rear])
+  for (const { make, x, z, r, width } of axles)
     for (const s of [1, -1]) {
       const w = make();
       w.position.set(x, r, s * z);
       group.add(w);
-      wheels.push(w);
+      wheels.push({ group: w, r });
       turning.push({ kind: 'wheel', at: [x, r, s * z], radius: r, half: width / 2 });
     }
-  return { group: shaded(group), triangles: trianglesOf(group, nothing), turning, move: (road) => wheels.forEach((w) => (w.rotation.z = road / r)) };
+  return { group: shaded(group), triangles: trianglesOf(group, nothing), turning, move: (road) => wheels.forEach((w) => (w.group.rotation.z = road / w.r)) };
 }
+
+/** A body on four wheels, all of them alike. */
+const onWheels = (group: THREE.Group, make: () => THREE.Group, { front, rear, ...wheel }: typeof GOLF_WHEEL): Model => onAxles(group, [front, rear].map((x) => ({ make, x, ...wheel })));
 
 export const golf = (): Model => onWheels(buildGolf(), golfWheel, GOLF_WHEEL);
 
 export const ex30 = (): Model => onWheels(buildEx30(), ex30Wheel, EX30_WHEEL);
 
 export const multivan = (): Model => onWheels(buildMultivan(), vanWheel, VAN_WHEEL);
+
+export const porsche917 = (): Model => onAxles(buildPorsche917(), [{ make: frontWheel, ...FRONT }, { make: rearWheel, ...REAR }]);
 
 /** One rider, or several one behind the other. */
 export function cyclists(places: readonly { x: number; shirt: number }[]): Model {

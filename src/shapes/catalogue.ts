@@ -348,6 +348,7 @@ export const FLATS: Flat[] = [
 /** Of the cars: from those who wrote about them when they were new. */
 const vanDrag = near(0.3, 0.03, 'as Volkswagen gives it', { source: 'auto motor und sport, 2021', link: 'https://www.auto-motor-und-sport.de/neuheiten/vw-bus-t7-multivan-2021-marktstart-fotos-daten-design-motoren-hybrid/' });
 const golfDrag = near(0.275, 0.03, 'as Volkswagen gives it', { source: 'auto motor und sport, 2019', link: 'https://www.auto-motor-und-sport.de/neuheiten/vw-golf-8-cockpit-motor-preis-bilder-marktstart/' });
+const racerFrom = { source: 'Paul Frère, The Racing Porsches, as quoted by Mulsanne’s Corner', link: 'https://www.mulsannescorner.com/aerodatabaseporsche917k.html' };
 const ex30Drag = near(0.28, 0.03, 'as given for this car', { source: 'Goodwood Road & Racing, 2024', link: 'https://www.goodwood.com/grr/car-reviews/volvo/volvo-ex30-twin-motor-performance-ultra/' });
 
 export const SOLIDS: Solid[] = [
@@ -410,6 +411,26 @@ export const SOLIDS: Solid[] = [
     window: 3,
     known: (s) => (s.angle === 0 && !s.thick ? { drag: vanDrag } : {}),
     unknown: 'The published figure is for a van heading straight into the wind.',
+  },
+  {
+    kind: 'solid',
+    id: 'porsche917',
+    name: 'Porsche 917 K',
+    blurb: 'The closed race car that won at Le Mans in 1970, 4.12 m long and only 94 cm high.',
+    watch: 'The two halves of the tail turn the air up. That held the real car on the road; here the gap below it is too low for the grid, so the lift comes out wrong.',
+    speed: { min: 50 * KMH, max: 360 * KMH, start: 240 * KMH },
+    angle: { min: -20, max: 20, start: 0, label: 'Side wind', axis: 'yaw' },
+    load: async () => (await import('./model')).porsche917(),
+    room: { front: 2.4, back: 6, side: 2.1, above: 2.1 },
+    floor: 0,
+    ground: 'road',
+    length: 4.12,
+    lengthName: 'length of the car',
+    round: 4.12,
+    settle: 3,
+    window: 3,
+    known: (s) => (s.angle === 0 && !s.thick ? { drag: near(0.417, 0.03, 'measured on the car of 1971', racerFrom), lift: near(-0.306, 0.05, 'measured on the car of 1971', racerFrom) } : {}),
+    unknown: 'The published figures are for a car heading straight into the wind.',
   },
   {
     kind: 'solid',

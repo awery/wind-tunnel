@@ -2,7 +2,7 @@ import { BoxGeometry, type BufferGeometry, Euler, Group, InstancedMesh, Matrix4,
 import { describe, expect, it } from 'vitest';
 import { divide } from '../src/shapes/bodywork';
 import { type Solid, SOLIDS } from '../src/shapes/catalogue';
-import { backToBack, ex30, fromScene, golf, type Model, multivan, type Turning } from '../src/shapes/model';
+import { backToBack, ex30, fromScene, golf, type Model, multivan, porsche917, type Turning } from '../src/shapes/model';
 import { distanceIn, solidify } from '../src/shapes/solid';
 import { boxFor, discShares, turnOf, wakeAt } from '../src/tunnel/solid';
 import { discPush, dynamicPressure } from '../src/physics';
@@ -90,7 +90,21 @@ describe('the models', () => {
     near(2 * side, size.width, 0.03);
   });
 
-  it.each([['Golf', golf, 2.21], ['EX30', ex30, 2.43]] as const)('%s shows the wind as large a front as the real one', (_, make, area) => {
+  it('Porsche 917 K has the size that is published, and larger wheels at the back', () => {
+    const { triangles, turning } = porsche917();
+    expect(triangles.every(Number.isFinite)).toBe(true);
+    const { lo, hi } = boundsOf(triangles);
+    expect(Math.abs(hi[0] - lo[0] - 4.12)).toBeLessThan(0.01);
+    expect(Math.abs(hi[1] - 0.94)).toBeLessThan(0.005);
+    expect(Math.abs(hi[2] - lo[2] - 1.98)).toBeLessThan(0.01);
+    // all four stand on the road
+    expect(lo[1]).toBeCloseTo(0, 3);
+    for (const w of turning) expect(w.at[1]).toBe(w.radius);
+    expect(turning[2].at[0] - turning[0].at[0]).toBeCloseTo(2.3, 6);
+    expect(turning[2].radius).toBeGreaterThan(turning[0].radius);
+  });
+
+  it.each([['Golf', golf, 2.21], ['EX30', ex30, 2.43], ['Porsche 917 K', porsche917, 1.546]] as const)('%s shows the wind as large a front as the real one', (_, make, area) => {
     const here = solidify(make().triangles, 0.05).frontal;
     expect(here / area).toBeGreaterThan(0.97);
     expect(here / area).toBeLessThan(1.03);

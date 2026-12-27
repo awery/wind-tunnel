@@ -24,7 +24,7 @@ npm run dev        # then open http://localhost:5203
 
 ## Using it
 
-**Shapes.** The flat tunnel shows a thin slice of air in fine detail: a round post, three wings, a streamlined post, a square bar, a plate, two posts in a row and a bridge deck. The other one is a full tunnel you can look round: a VW Golf 8, a Volvo EX30, a VW Multivan T7, one or two cyclists, a trophy truck, a blocky tank, a steam locomotive, a TGV, a Canadair, a helicopter, a wing with tips, a ball and a crate. The shape is part of the address, for example `#wing` or `#golf`.
+**Shapes.** The flat tunnel shows a thin slice of air in fine detail: a round post, three wings, a streamlined post, a square bar, a plate, two posts in a row and a bridge deck. The other one is a full tunnel you can look round: a VW Golf 8, a Volvo EX30, a VW Multivan T7, a Porsche 917 K, one or two cyclists, a trophy truck, a blocky tank, a steam locomotive, a TGV, a Canadair, a helicopter, a wing with tips, a ball and a crate. The shape is part of the address, for example `#wing` or `#golf`.
 
 **Draw your own.** The button above the shapes opens a sheet of paper. Draw an outline in one go; it closes by itself. More outlines make more parts, such as a wing with a flap. With "Same above and below" it is enough to draw one half. The drawing is kept in the browser.
 
@@ -65,6 +65,8 @@ What `npm run validate` measures on the medium grid. "Off by" is how far a value
 | VW Golf 8 | drag | 0.37 | 0.27 to 0.28 | +29% |
 | Volvo EX30 | drag | 0.40 | 0.27 to 0.29 | +40% |
 | VW Multivan T7 | drag | 0.43 | 0.29 to 0.31 | +40% |
+| Porsche 917 K | drag | 0.39 | 0.4 to 0.43 | −3% |
+| Porsche 917 K | lift | 0.07 | -0.32 to -0.29 | −125% |
 | Cyclist, drag area in m² | drag | 0.38 | 0.24 to 0.33 | +15% |
 | Wing with tips, 10° | lift | 0.72 | 0.85 to 0.96 | −15% |
 
@@ -77,7 +79,8 @@ What to keep in mind:
 - **Plates and bars seen from the end** can read too high in the flat tunnel. Real swirls break up along the length of the shape; in a slice they cannot. The flat plate suffers most.
 - **The fall in drag of a round post at high speed** is there, but where it lands depends on the grid: between 0.2 and 0.55 for a measured 0.3.
 - **Round shapes in three dimensions** still read too much drag: the cars and the van some 30 to 40%, the cyclist 15%, and a fast ball reads two and a half times what it should. A finer grid hardly changes that: the Golf reads 0.37 on “Medium”, 0.36 on “Fine” and 0.37 on “Finest”. Part of what is left comes from the air on the grid, which is thicker than real air.
-- **Lift near the ground** changes a good deal with the grid. The panel marks it as rough.
+- **The Porsche** comes close in drag on the medium grid, but partly by luck: it reads 0.39 on “Medium”, 0.47 on “Fine” and 0.36 on “Finest”, and no air goes through its radiator as it did in the real one.
+- **Lift near the ground** changes a good deal with the grid. The panel marks it as rough. For the Porsche it is plainly wrong: the real car was pushed down (−0.31), this one is lifted on every grid (0.07 to 0.51). The gap below it is only one or two cells high, too few for the air that rushes through.
 - **Below the tank and the locomotives** the space between the wheels is closed off, for it is about one cell wide.
 - The helicopter's rotors and the Canadair's propellers are discs that push the air, not turning blades. The lift shown is that of the body alone.
 
@@ -111,6 +114,7 @@ The simulation is a lattice Boltzmann method. Each cell of a grid holds how much
 - VW Golf 8: 0.275, as Volkswagen gives it, from [auto motor und sport, 2019](https://www.auto-motor-und-sport.de/neuheiten/vw-golf-8-cockpit-motor-preis-bilder-marktstart/).
 - Volvo EX30: 0.28, from [Goodwood Road & Racing, 2024](https://www.goodwood.com/grr/car-reviews/volvo/volvo-ex30-twin-motor-performance-ultra/).
 - VW Multivan T7: 0.30, as Volkswagen gives it, from [auto motor und sport, 2021](https://www.auto-motor-und-sport.de/neuheiten/vw-bus-t7-multivan-2021-marktstart-fotos-daten-design-motoren-hybrid/).
+- Porsche 917 K: drag 0.417 and lift −0.306, from Paul Frère's *The Racing Porsches*, as quoted by [Mulsanne's Corner](https://www.mulsannescorner.com/aerodatabaseporsche917k.html), which does not say how they were measured. They are for the car of 1971; the one here is that of 1970.
 - Cyclists: [Crouch and others, Riding against the wind, 2017](https://link.springer.com/article/10.1007/s12283-017-0234-1).
 - Drag of a post against the Reynolds number: the usual textbook curve, read off by eye. Drag of a ball: Morrison's fit to measurements. Lift of the wing sections: Abbott & von Doenhoff, *Theory of Wing Sections*. **These three were written down from memory, not checked against the source**, and the values for the wings are approximate.
 - Lift of the wing with tips: lifting-line theory, worked out rather than measured.
@@ -119,4 +123,4 @@ For the truck, the tank, the locomotives and the aircraft no figure was found, a
 
 ## Where the shapes come from
 
-The steam locomotive and the TGV are from Engine Workbench (the TGV is its power car twice, back to back), the trophy truck from Baja Racer, the blocky tank from Block Breaker, the Canadair and the helicopter from Fire Fighter. They were exported once into [public/models](public/models), so this project runs without the others. `npm run models` makes them again if those projects lie next to this one. The cars, the cyclists and the wings are built in code here. The outlines of the cars were read off their makers' own drawings: the Golf's and the EX30's in the rescue sheets for fire brigades ([Volkswagen](https://euroncaprescuesheets.blob.core.windows.net/rescuesheets/Volkswagen/Volkswagen_Golf__Hatchback_2020_5d_GD_EN.pdf), [Volvo](https://euroncaprescuesheets.blob.core.windows.net/rescuesheets/Volvo/Volvo_EX30__SUV_2024_5d_Electric_EN.pdf)), the Multivan's in Volkswagen's [guide for body builders](https://storage.customized-solution.com/csp-public/content/Technische-Informationen/Multivan/Aufbaurichtlinie-T7-Multivan-DE-48-2024.pdf). Widths, lamps and trim follow photographs. The look of the panels follows Engine Workbench.
+The steam locomotive and the TGV are from Engine Workbench (the TGV is its power car twice, back to back), the trophy truck from Baja Racer, the blocky tank from Block Breaker, the Canadair and the helicopter from Fire Fighter. They were exported once into [public/models](public/models), so this project runs without the others. `npm run models` makes them again if those projects lie next to this one. The cars, the cyclists and the wings are built in code here. The outlines of the cars were read off their makers' own drawings: the Golf's and the EX30's in the rescue sheets for fire brigades ([Volkswagen](https://euroncaprescuesheets.blob.core.windows.net/rescuesheets/Volkswagen/Volkswagen_Golf__Hatchback_2020_5d_GD_EN.pdf), [Volvo](https://euroncaprescuesheets.blob.core.windows.net/rescuesheets/Volvo/Volvo_EX30__SUV_2024_5d_Electric_EN.pdf)), the Multivan's in Volkswagen's [guide for body builders](https://storage.customized-solution.com/csp-public/content/Technische-Informationen/Multivan/Aufbaurichtlinie-T7-Multivan-DE-48-2024.pdf). Widths, lamps and trim follow photographs. The Porsche has the length, width, height, wheelbase and track that are published; everything else, such as the height of its tail and of the gap below it, was judged by eye from [photographs of the car in Porsche's museum](https://commons.wikimedia.org/wiki/File:1970_Porsche_917_KH_(short-tail)_number_23_(Ank_Kumar,_Infosys_Limited)_02.jpg). The look of the panels follows Engine Workbench.
