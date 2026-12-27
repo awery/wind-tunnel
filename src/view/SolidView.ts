@@ -130,9 +130,10 @@ export class SolidView {
     const [y0, y1] = [-pivot[1] * cell, (ny - pivot[1]) * cell];
     const wide = nz * cell;
     if (shape.floor !== undefined) {
-      this.ground = buildGround(shape.ground ?? 'road', x0, x1, wide);
+      this.ground = buildGround(shape.ground ?? 'road', x0, x1, wide, shape.angle?.axis === 'yaw' ? shape.angle.max * THREE.MathUtils.DEG2RAD : 0);
       this.ground.group.position.y = y0;
       this.world.add(this.ground.group);
+      this.ground.clip();
     }
     const frame = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(x1 - x0, y1 - y0, wide)), new THREE.LineBasicMaterial({ color: 0x5a6068, transparent: true, opacity: 0.45 }));
     frame.position.set((x0 + x1) / 2, (y0 + y1) / 2, 0);
@@ -322,7 +323,7 @@ void main() {
     // a rotor is shown at a speed the eye can follow, not at its own
     if (steps > 0) this.turns += dt * 9 * now.engine;
     tunnel.model.move(tunnel.road, this.turns, tunnel.turned);
-    this.ground?.run(tunnel.road);
+    this.ground?.run(tunnel.road, tunnel.shape.angle?.axis === 'yaw' ? now.angle * THREE.MathUtils.DEG2RAD : 0);
 
     const u = this.cut.material.uniforms;
     this.cut.visible = look.picture !== 'none';
