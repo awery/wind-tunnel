@@ -23,7 +23,11 @@ const VEHICLES = {
     const l = await import(/* @vite-ignore */ `${base}/engine-workbench/src/engines/steam/model/layout.ts`);
     const sim = bench.instance.sim;
     sim.die = 0.35 * 0.1;
-    return { root: view.rig.model, up: [0, 0, -1], pose: (a) => poseMotion(view.rig, sim, a), radius: l.WHEEL.r, skip: skipParts(['rollers', 'girders', 'drawbar', 'platform', 'coal', 'tank', 'figure']), clip: (key) => new THREE.Box3(new THREE.Vector3(-9, key === 'feedPipes' ? 0.75 : -0.05, -1.6), new THREE.Vector3(key === 'feedPipes' ? 6.2 : 7.6, 5, 1.6)) };
+    // on the test stand only the driving wheels have rollers under them, on the road the small ones turn too
+    const small = [...l.BOGIE.z.map((z) => ({ z, r: l.BOGIE.r })), l.CARRYING];
+    const spins = small.map(({ z, r }) => ({ node: view.rig.model.children.find((g) => g.isGroup && g.position.distanceTo(new THREE.Vector3(0, r, z)) < 1e-6), radius: r }));
+    if (spins.some((s) => !s.node)) throw new Error('the small wheels of the locomotive are not where they were');
+    return { root: view.rig.model, up: [0, 0, -1], spins, pose: (a) => poseMotion(view.rig, sim, a), radius: l.WHEEL.r, skip: skipParts(['rollers', 'girders', 'drawbar', 'platform', 'coal', 'tank', 'figure']), clip: (key) => new THREE.Box3(new THREE.Vector3(-9, key === 'feedPipes' ? 0.75 : -0.05, -1.6), new THREE.Vector3(key === 'feedPipes' ? 6.2 : 7.6, 5, 1.6)) };
   },
   async tgv(base) {
     const { bench, view } = await onBench(base, 'tgv-sud-est');

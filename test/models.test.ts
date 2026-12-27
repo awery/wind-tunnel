@@ -1,4 +1,4 @@
-import { BoxGeometry, type BufferGeometry, Euler, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, Quaternion, Vector3 } from 'three';
+import { BoxGeometry, type BufferGeometry, Euler, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, type Object3D, Quaternion, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { divide } from '../src/shapes/bodywork';
 import { type Solid, SOLIDS } from '../src/shapes/catalogue';
@@ -142,6 +142,30 @@ describe('the models', () => {
     const [before, after] = [at(0), at(0.05)];
     // the nose is at -x: the top of a wheel moves forward
     expect(after.x).toBeLessThan(before.x);
+  });
+
+  it.each([['steam', 6], ['tgv', 8], ['truck', 4]] as const)('every wheel of the %s turns, as fast as the ground passes under it', async (id, count) => {
+    const model = await models.find((m) => m[0] === id)![2];
+    const wheels: { node: Object3D; radius: number }[] = [];
+    model.group.traverse((o) => {
+      const { spin } = o.userData as { spin?: { radius: number } };
+      if (spin && o.getWorldPosition(new Vector3()).y < 1.3 * spin.radius) wheels.push({ node: o, radius: spin.radius });
+    });
+    expect(wheels.length).toBe(count);
+    expect(model.turning.length).toBe(count);
+    const road = 0.001;
+    // where a wheel touches the ground it goes along with it, to the back
+    model.move(0, 0, 0);
+    model.group.updateMatrixWorld(true);
+    const marks = wheels.map(({ node, radius }) => {
+      const low = node.getWorldPosition(new Vector3());
+      low.y -= radius;
+      return { node, low, own: node.worldToLocal(low.clone()) };
+    });
+    model.move(road, 0, 0);
+    model.group.updateMatrixWorld(true);
+    for (const { node, low, own } of marks) expect((node.localToWorld(own).x - low.x) / road).toBeCloseTo(1, 3);
+    model.move(0, 0, 0);
   });
 });
 
