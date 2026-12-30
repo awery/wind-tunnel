@@ -38,7 +38,9 @@ const cases = [
   shape('VW Multivan T7', 'multivan'),
   shape('Porsche 917 K', 'porsche917', {}, 'drag', 'lift'),
   shape('Cyclist, drag area in m²', 'cyclist'),
-  shape('Wing with tips, 10°', 'wing3', {}, 'lift'),
+  // by lifting-line theory 1 / (π × aspect ratio × 0.95 to 1)
+  { ...shape('Wing with tips, 10°', 'wing3', {}, 'lift', 'spread'), known: { spread: [1 / (3 * Math.PI), 1 / (2.85 * Math.PI)] } },
+  shape('Wing with winglets, 10°', 'winglet', {}, 'lift', 'spread'),
   // nothing published to hold these against, but there are limits: a spin must neither blow the grid up nor push forwards
   ...[0.5, 1, 3].map((spin) => ({ ...shape(`Spinning post, 230 km/h, ${spin}×`, 'post', { speed: kmh(230), spin }, 'drag', 'lift'), known: { drag: [0, 2], lift: [0, 4 * Math.PI] } })),
   // so slow a spin has to leave the drag as it is without any
@@ -49,8 +51,8 @@ const cases = [
 const words = process.argv.slice(2).map((w) => w.toLowerCase());
 const chosen = cases.filter((c) => !words.length || words.some((w) => c.name.toLowerCase().includes(w)));
 const { page, problems, close } = await open('tools/validate/', { port: 5297 });
-const range = (k) => (k ? `${+k[0].toFixed(2)} to ${+k[1].toFixed(2)}` : '');
-const names = { beat: 'swirls (Strouhal number)' };
+const range = (k, digits = 2) => (k ? `${+k[0].toFixed(digits)} to ${+k[1].toFixed(digits)}` : '');
+const names = { beat: 'swirls (Strouhal number)', spread: 'swirl drag for the lift' };
 try {
   await page.waitForFunction(() => window.api);
   console.log('| Case | What | Here | Published | Off by |\n|---|---|---|---|---|');
@@ -59,11 +61,11 @@ try {
     for (const what of c.what) {
       // a cyclist's drag is given as an area
       const v = r[what] * (c.name.includes('drag area') ? r.area : 1);
-      const k = (c.known ?? r.known)[what];
+      const k = { ...r.known, ...c.known }[what];
       // how far outside the published range
       const by = !k ? 0 : v > k[1] ? v / k[1] - 1 : v < k[0] ? v / k[0] - 1 : 0;
       const off = !k ? '' : Math.abs(by) < 0.005 ? 'within' : `${by > 0 ? '+' : '−'}${Math.round(Math.abs(by) * 100)}%`;
-      console.log(`| ${c.name} | ${names[what] ?? what} | ${v.toFixed(what === 'beat' ? 3 : 2)} | ${range(k)} | ${off} |`);
+      console.log(`| ${c.name} | ${names[what] ?? what} | ${v.toFixed(what === 'beat' || what === 'spread' ? 3 : 2)} | ${range(k, what === 'spread' ? 3 : 2)} | ${off} |`);
     }
     if (r.settled < 1) console.log(`  (stopped before it had settled: ${Math.round(r.settled * 100)}%)`);
   }

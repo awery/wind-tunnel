@@ -22,6 +22,8 @@ export interface Reading {
   side: number;
   /** the part of the drag that a second body has */
   second: number;
+  /** the part of the drag that goes into the swirls behind the tips of a wing, where that is measured */
+  swirl?: number;
 }
 
 export type SmokeStyle = 'lines' | 'puffs' | 'halves' | 'off';

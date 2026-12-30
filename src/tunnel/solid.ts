@@ -146,6 +146,8 @@ export function turnOf(axis: 'pitch' | 'yaw' | undefined, angle: number): number
 export class SolidTunnel {
   readonly flow: Flow3D;
   readonly meter: Meter;
+  /** the same for what goes round the tips of a wing */
+  private readonly trail: Meter | null;
   readonly now: { speed: number; angle: number; spin: number; thick: number; engine: number; floor: number };
   readonly turning: Model['turning'];
   /** what the coefficients are based on, m2 */
@@ -185,6 +187,7 @@ export class SolidTunnel {
       .sort((a, b) => b.radius - a.radius)
       .slice(0, MAX_SPINNERS);
     this.meter = new Meter({ settle: shape.settle, window: shape.window, count: 4 });
+    this.trail = shape.wake === undefined ? null : new Meter({ settle: shape.settle, window: shape.window, count: 1 });
     this.now = { speed: start.speed, angle: start.angle, spin: start.spin, thick: start.thick, engine: start.engine, floor: start.ground ? 1 : 0 };
     this.grid = this.conditions();
     this.flow.reset(this.grid.wind);
@@ -256,6 +259,7 @@ export class SolidTunnel {
 
   private change(at: number): void {
     this.meter.change(at);
+    this.trail?.change(at);
     this.stirred = this.flow.steps;
   }
 
@@ -284,6 +288,14 @@ export class SolidTunnel {
     this.turned += (-now.spin * wind * steps) / ((this.turning[0]?.radius ?? 1) / this.box.cell);
 
     this.asked.set(this.flow.steps, { at: this.travelled, wind });
+    if (this.trail) {
+      this.flow.askAcross(this.box.pivot[0] + this.shape.wake! / this.box.cell);
+      this.flow.acrossed((sum, stepAt) => {
+        const how = this.asked.get(stepAt);
+        // what the air in the cut has been given to turn is what the wing has paid for it, as drag
+        if (how) this.trail!.add(how.at, [(sum * this.box.cell ** 2) / (how.wind * how.wind * this.area)]);
+      });
+    }
     this.flow.askForce();
     this.flow.forces((x, y, z, second, stepAt) => {
       const how = this.asked.get(stepAt);
@@ -310,7 +322,10 @@ export class SolidTunnel {
 
   reading(): Reading | null {
     const v = this.meter.mean();
-    return v && this.open(v);
+    if (!v) return null;
+    const r = this.open(v);
+    const swirl = this.trail?.mean()?.[0];
+    return swirl === undefined ? r : { ...r, swirl: swirl * (v[0] !== 0 ? r.drag / v[0] : 1) };
   }
 
   history(lengths: number): { at: number; drag: number; lift: number }[] {
@@ -326,6 +341,7 @@ export class SolidTunnel {
   reset(): void {
     this.flow.reset(this.grid.wind);
     this.meter.reset();
+    this.trail?.reset();
     this.asked.clear();
     this.travel = this.stirred = 0;
   }

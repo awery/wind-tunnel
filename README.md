@@ -24,7 +24,7 @@ npm run dev        # then open http://localhost:5203
 
 ## Using it
 
-**Shapes.** The flat tunnel shows a thin slice of air in fine detail: a round post, three wings, a streamlined post, a square bar, a plate, two posts in a row and a bridge deck. The other one is a full tunnel you can look round: a VW Golf 8, a Volvo EX30, a VW Multivan T7, a Porsche 917 K, one or two cyclists, a trophy truck, a blocky tank, a steam locomotive, a TGV, a Canadair, a helicopter, a wing with tips, a ball and a crate. The shape is part of the address, for example `#wing` or `#golf`.
+**Shapes.** The flat tunnel shows a thin slice of air in fine detail: a round post, three wings, a streamlined post, a square bar, a plate, two posts in a row and a bridge deck. The other one is a full tunnel you can look round: a VW Golf 8, a Volvo EX30, a VW Multivan T7, a Porsche 917 K, one or two cyclists, a trophy truck, a blocky tank, a steam locomotive, a TGV, a Canadair, a helicopter, a wing with tips, the same wing with winglets, a ball and a crate. The shape is part of the address, for example `#wing` or `#golf`.
 
 **Draw your own.** The button above the shapes opens a sheet of paper. Draw an outline in one go; it closes by itself. More outlines make more parts, such as a wing with a flap. With "Same above and below" it is enough to draw one half. The drawing is kept in the browser.
 
@@ -32,7 +32,7 @@ npm run dev        # then open http://localhost:5203
 
 **Smoke and pictures.** Smoke comes as lines, as puffs or, in the flat tunnel, in two colours. Drag in the flat tunnel to blow smoke by hand; scroll to zoom, and hold Shift, the right button or two fingers to move the picture. Behind it you can show the speed of the air, its pressure or its swirl; in the full tunnel that picture is a cut you can move, and the pressure can be painted on the shape.
 
-**Numbers.** Lift and drag in newtons, as coefficients, and the power it takes to push the shape through the air. They are averages: after every change the air needs a moment to settle, and the panel says when it has. A Reynolds number, the beat of the swirls and the slow motion factor are under "The air". Press any of them, or the small "i" beside it, to read what it means and how it is worked out, with the numbers of that moment filled in.
+**Numbers.** Lift and drag in newtons, as coefficients, and the power it takes to push the shape through the air. They are averages: after every change the air needs a moment to settle, and the panel says when it has. A Reynolds number, the beat of the swirls and the slow motion factor are under "The air", and for the two wings with ends the drag that goes into the swirls behind their tips. Press any of them, or the small "i" beside it, to read what it means and how it is worked out, with the numbers of that moment filled in.
 
 **Try this.** Eleven small experiments set up the tunnel step by step and say what to look for.
 
@@ -69,6 +69,9 @@ What `npm run validate` measures on the medium grid. "Off by" is how far a value
 | Porsche 917 K | lift | 0.07 | -0.32 to -0.29 | −125% |
 | Cyclist, drag area in m² | drag | 0.38 | 0.24 to 0.33 | +15% |
 | Wing with tips, 10° | lift | 0.72 | 0.85 to 0.96 | −15% |
+| Wing with tips, 10° | swirl drag for the lift | 0.145 | 0.106 to 0.112 | +30% |
+| Wing with winglets, 10° | lift | 0.99 |  |  |
+| Wing with winglets, 10° | swirl drag for the lift | 0.113 |  |  |
 
 The same command checks what is not about any real shape: air over a floor that suddenly stops, which can be worked out exactly (within 3%), the same post in both tunnels (the same drag), and posts and balls that spin fast, where the forces have to stay within bounds.
 
@@ -76,6 +79,7 @@ What to keep in mind:
 
 - **Trust how things change more than any one figure.** That a tail cuts drag, that a wing stalls, that a second rider saves a lot: these come out right. The figures themselves are rougher. The second cyclist, for one, saves about half here, against 30 to 50% in published studies.
 - **Wings** in the flat tunnel come within about 10% of the measured lift until they stall. The wing with tips, in the full tunnel, has about a sixth too little lift on the medium grid and some 6% too little on “Fine”. On the medium one it is only two cells thick, so how it happens to lie between the cells matters too: at 13° the two grids differ by 15%. It loses lift from 13° to 19°, as a wing that stalls should, but gains it again past 20°, which is wrong. The drag of wings, and that of the streamlined post, reads several times too high: they have so little of it that the thin layer of slow air on their skin counts, and that is far thinner than a cell.
+- **Winglets** take about a fifth off the drag that goes into the swirls behind the tips, for the same lift, at every angle that was tried. The drag as a whole does not show it: most of what a wing reads here is friction that the grid adds, and the skin of the winglets adds to that. So the panel gives the swirls a number of their own. They are read from how fast the air goes up, down and sideways in a cut one depth of the wing behind it. Most of the gain comes from the winglets making the wing wider, for they lean outwards: a flat wing as wide as that does nearly as well.
 - **Plates and bars seen from the end** can read too high in the flat tunnel. Real swirls break up along the length of the shape; in a slice they cannot. The flat plate suffers most.
 - **The fall in drag of a round post at high speed** is there, but where it lands depends on the grid: between 0.2 and 0.55 for a measured 0.3.
 - **Round shapes in three dimensions** still read too much drag: the cars and the van some 30 to 40%, the cyclist 15%, and a fast ball reads two and a half times what it should. A finer grid hardly changes that: the Golf reads 0.37 on “Medium”, 0.36 on “Fine” and 0.37 on “Finest”. Part of what is left comes from the air on the grid, which is thicker than real air.
@@ -117,7 +121,7 @@ The simulation is a lattice Boltzmann method. Each cell of a grid holds how much
 - Porsche 917 K: drag 0.417 and lift −0.306, from Paul Frère's *The Racing Porsches*, as quoted by [Mulsanne's Corner](https://www.mulsannescorner.com/aerodatabaseporsche917k.html), which does not say how they were measured. They are for the car of 1971; the one here is that of 1970.
 - Cyclists: [Crouch and others, Riding against the wind, 2017](https://link.springer.com/article/10.1007/s12283-017-0234-1).
 - Drag of a post against the Reynolds number: the usual textbook curve, read off by eye. Drag of a ball: Morrison's fit to measurements. Lift of the wing sections: Abbott & von Doenhoff, *Theory of Wing Sections*. **These three were written down from memory, not checked against the source**, and the values for the wings are approximate.
-- Lift of the wing with tips: lifting-line theory, worked out rather than measured.
+- Lift of the wing with tips, and the drag of its swirls: lifting-line theory, worked out rather than measured. For the wing with winglets no figure was found.
 
 For the truck, the tank, the locomotives and the aircraft no figure was found, and the panel says so.
 

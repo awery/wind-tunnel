@@ -15,7 +15,7 @@ export interface Moment {
   length: number;
   lengthName: string;
   /** coefficients; null as long as nothing has been measured */
-  reading: { drag: number; lift: number; side: number; second: number } | null;
+  reading: { drag: number; lift: number; side: number; second: number; swirl?: number } | null;
   reynolds: number;
   reached: number;
   /** whether the air has been thickened */
@@ -46,7 +46,7 @@ export interface Told {
   after: string[];
 }
 
-export type Topic = 'drag' | 'lift' | 'side' | 'first' | 'second' | 'compare' | 'chart' | 'slow' | 'reynolds' | 'reached' | 'beat' | 'power' | 'glide' | 'pressure';
+export type Topic = 'drag' | 'lift' | 'side' | 'first' | 'second' | 'compare' | 'chart' | 'slow' | 'reynolds' | 'reached' | 'beat' | 'power' | 'glide' | 'trail' | 'spread' | 'pressure';
 
 /** Three figures and no fewer, however small the number: sums have to add up. */
 function three(v: number): string {
@@ -221,6 +221,21 @@ export function explain(topic: Topic, m: Moment): Told {
         text: ['How much lift there is for each part of drag. The higher, the better the wing.'],
         sums: [sum('Lift for each part of drag', 'lift ÷ drag', (v) => [`${s.force(push(v.lift))} ÷ ${s.force(push(v.drag))}`, three(v.lift / v.drag)])],
         after: [`A glider goes this many ${us ? 'feet' : 'metres'} forward for each one it sinks. Wings read too much drag here, so this comes out too low.`],
+      };
+    case 'trail':
+      return {
+        text: [
+          'Air slips round the tips from the high pressure below to the low pressure above, and goes on turning far behind the wing. What it took to set it turning, the wing pays for as drag.',
+          'It is added up in a cut across the tunnel, one depth of the wing behind it, from how fast the air there goes up, down and to the sides.',
+        ],
+        sums: [sum('Its coefficient', `drag from the swirls ÷ (pressure of the wind × ${m.sizeName})`, (v) => [`${s.force(push(v.swirl ?? 0))} ÷ (${s.pressure(q)} × ${s.size(m.size)})`, three(v.swirl ?? 0)])],
+        after: ['On a real wing as short as this one it is most of the drag. Here the grid adds far too much friction, so its share comes out too small.'],
+      };
+    case 'spread':
+      return {
+        text: ['The drag from the tip swirls grows with the square of the lift. Divided by that, what is left is how well the wing spreads its lift: the lower, the better. Longer wings and winglets bring it down.'],
+        sums: [sum('Swirl drag for the lift', 'coefficient of the drag from the swirls ÷ (lift coefficient)²', (v) => [`${three(v.swirl ?? 0)} ÷ (${three(v.lift)})²`, three((v.swirl ?? 0) / v.lift ** 2)])],
+        after: ['Compare two wings by this number rather than by their drag, most of which is friction that the grid adds.'],
       };
     case 'pressure':
       return {

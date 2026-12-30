@@ -2,8 +2,9 @@ import { BoxGeometry, type BufferGeometry, Euler, Group, InstancedMesh, Matrix4,
 import { describe, expect, it } from 'vitest';
 import { divide } from '../src/shapes/bodywork';
 import { type Solid, SOLIDS } from '../src/shapes/catalogue';
-import { backToBack, ex30, fromScene, golf, type Model, multivan, porsche917, type Turning } from '../src/shapes/model';
+import { backToBack, ex30, fromScene, golf, type Model, multivan, porsche917, type Turning, wing, wingWithWinglets } from '../src/shapes/model';
 import { distanceIn, solidify } from '../src/shapes/solid';
+import { winglets } from '../src/shapes/winglet';
 import { boxFor, discShares, turnOf, wakeAt } from '../src/tunnel/solid';
 import { discPush, dynamicPressure } from '../src/physics';
 import { boundsOf, modelOf } from './help/models';
@@ -52,6 +53,35 @@ describe('the models', () => {
       // some room has to be left for the air to get past
       expect(out / half).toBeLessThan(0.9);
     }
+  });
+
+  it('bends the ends of the wing up, the right way out, and changes nothing else', () => {
+    const [plain, bent] = [wing(1, 3), wingWithWinglets(1, 3)].map((m) => m.triangles);
+    const { lo, hi } = boundsOf(bent);
+    expect(hi[1]).toBeCloseTo(0.45, 1);
+    expect(hi[2]).toBeCloseTo(1.77, 1);
+    expect(lo[1]).toBeCloseTo(boundsOf(plain).lo[1], 2);
+    /** m3, less than zero for a part that is inside out */
+    const volume = (g: BufferGeometry) => {
+      const p = g.getAttribute('position');
+      const at = (i: number) => new Vector3().fromBufferAttribute(p, i);
+      let v = 0;
+      for (let i = 0; i < p.count; i += 3) v += at(i).dot(at(i + 1).cross(at(i + 2))) / 6;
+      return v;
+    };
+    for (const g of winglets(1, 3)) {
+      expect(volume(g)).toBeGreaterThan(0.02);
+      expect(volume(g)).toBeLessThan(0.04);
+    }
+  });
+
+  it('puts both wings with ends in tunnels of the same size, with the same grid', async () => {
+    const [a, b] = await Promise.all(['wing3', 'winglet'].map(async (id) => {
+      const [, s, made] = models.find((m) => m[0] === id)!;
+      return boxFor(s, await made, 240_000);
+    }));
+    expect(b.cell / a.cell).toBeCloseTo(1, 2);
+    expect([b.nx, b.ny, b.nz].map((n, i) => Math.abs(n - [a.nx, a.ny, a.nz][i]) <= 1)).toEqual([true, true, true]);
   });
 
   it('counts every one of a set of copies', () => {

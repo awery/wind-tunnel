@@ -178,7 +178,7 @@ const api = {
       return Math.sqrt(mean(late.map((v) => (v.values[k] - m) ** 2)));
     });
     const out = {
-      ...r, dragSwing, liftSwing, area, settled: meter.settled, reynolds: grid.reynolds, beat: meter.beat(1), seconds: (performance.now() - start) / 1000,
+      ...r, spread: 'swirl' in r && r.swirl !== undefined ? r.swirl / r.lift ** 2 : 0, dragSwing, liftSwing, area, settled: meter.settled, reynolds: grid.reynolds, beat: meter.beat(1), seconds: (performance.now() - start) / 1000,
       known: { drag: known.drag && [known.drag.low, known.drag.high], lift: known.lift && [known.lift.low, known.lift.high] },
     };
     tunnel.dispose();

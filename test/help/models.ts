@@ -1,7 +1,7 @@
 import type { Group } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type { Solid } from '../../src/shapes/catalogue';
-import { backToBack, ball, cube, cyclists, ex30, fromScene, golf, type Model, multivan, porsche917, wing } from '../../src/shapes/model';
+import { backToBack, ball, cube, cyclists, ex30, fromScene, golf, type Model, multivan, porsche917, wing, wingWithWinglets } from '../../src/shapes/model';
 
 /** One of the exported models, without its pictures: there is nothing here to draw them with. */
 async function sceneOf(name: string): Promise<Group> {
@@ -37,6 +37,7 @@ const MADE: Record<string, () => Model | Promise<Model>> = {
   cyclists: () => cyclists([{ x: -0.92, shirt: 0 }, { x: 0.92, shirt: 0 }]),
   tgv: async () => backToBack(fromScene(await sceneOf('tgv')), fromScene(await sceneOf('tgv')), { gap: 0.5, width: 2.4, bottom: 0.8, top: 3.3 }),
   wing3: () => wing(1, 3),
+  winglet: () => wingWithWinglets(1, 3),
   ball: () => ball(0.11),
   cube: () => cube(1),
 };

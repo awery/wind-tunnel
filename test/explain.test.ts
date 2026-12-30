@@ -3,7 +3,7 @@ import { onGrid } from '../src/physics';
 import { FLATS, SOLIDS, type Shape } from '../src/shapes/catalogue';
 import { explain, type Moment, type Topic } from '../src/ui/explain';
 
-const TOPICS: Topic[] = ['drag', 'lift', 'side', 'first', 'second', 'compare', 'chart', 'slow', 'reynolds', 'reached', 'beat', 'power', 'glide', 'pressure'];
+const TOPICS: Topic[] = ['drag', 'lift', 'side', 'first', 'second', 'compare', 'chart', 'slow', 'reynolds', 'reached', 'beat', 'power', 'glide', 'trail', 'spread', 'pressure'];
 
 /** A moment such as the panel would hand over, with made-up readings. */
 function moment(s: Shape, units: Moment['units'], more: Partial<Moment> = {}): Moment {
@@ -12,7 +12,7 @@ function moment(s: Shape, units: Moment['units'], more: Partial<Moment> = {}): M
   const grid = onGrid({ speed, fastest: s.speed.max, cell: s.length / 40, top: 0.1, thinnest: 0.002, thick: 0, length: s.length, round: s.round });
   return {
     units, solid, speed, size: solid ? (s.area ?? 2.337) : s.length, sizeName: solid ? (s.areaName ?? 'area seen from the front') : s.lengthName, dragArea: solid && !!s.dragArea,
-    length: s.length, lengthName: s.lengthName, reading: { drag: 0.6213, lift: -0.0417, side: 0.0123, second: 0.2219 },
+    length: s.length, lengthName: s.lengthName, reading: { drag: 0.6213, lift: -0.0417, side: 0.0123, second: 0.2219, swirl: 0.0137 },
     reynolds: grid.reynolds, reached: grid.reached, thick: false, slides: grid.slip > 0, beat: 17.23, height: 0.1512, rate: 0.0931, window: s.window, ...more,
   };
 }
@@ -59,7 +59,7 @@ describe('what is said about the numbers', () => {
   });
 
   it('shows no numbers before there are any, but says what they are', () => {
-    for (const topic of ['drag', 'lift', 'side', 'first', 'second', 'power', 'glide'] as const) {
+    for (const topic of ['drag', 'lift', 'side', 'first', 'second', 'power', 'glide', 'trail', 'spread'] as const) {
       const told = explain(topic, moment(SOLIDS[0], 'metric', { reading: null }));
       expect(told.text[0].length).toBeGreaterThan(20);
       expect([told.sums[0].with, told.sums[0].result]).toEqual(['–', '–']);

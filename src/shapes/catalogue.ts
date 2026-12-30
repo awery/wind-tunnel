@@ -99,6 +99,8 @@ export interface Solid extends Common {
   dragArea?: boolean;
   /** x that divides a first body from a second, m */
   split?: number;
+  /** x of a cut behind a wing, m: what goes round the tips is measured there */
+  wake?: number;
   engine?: {
     label: string;
     kind: 'propeller' | 'rotor';
@@ -623,6 +625,7 @@ export const SOLIDS: Solid[] = [
     round: 1,
     area: 3,
     areaName: 'area of the wing',
+    wake: 1.75,
     settle: 5,
     window: 3,
     known(s) {
@@ -631,6 +634,28 @@ export const SOLIDS: Solid[] = [
       return { lift: near(v, 0.06, 'a wing of this shape', THEORY) };
     },
     unknown: 'The theory holds only while the air follows the wing, in real air.',
+  },
+  {
+    kind: 'solid',
+    id: 'winglet',
+    name: 'Wing with winglets',
+    blurb: 'The same wing with its ends bent up by 45 cm, as on many airliners. Airbus calls them sharklets.',
+    watch: 'The swirls behind the tips take less out of the wing for the lift it gives. Under “The air”, compare “Swirl drag for the lift” with that of the wing with tips.',
+    speed: { min: 40 * KMH, max: 300 * KMH, start: 120 * KMH },
+    angle: { min: -10, max: 25, start: 10, label: 'Angle of attack', axis: 'pitch' },
+    load: async () => (await import('./model')).wingWithWinglets(1, 3),
+    // a tunnel as large as that of the wing with tips, and so the same grid: they are there to be compared
+    room: { front: 0.9, back: 2.8, side: 0.62, above: 0.87 },
+    length: 1,
+    lengthName: 'depth of the wing',
+    round: 1,
+    area: 3,
+    areaName: 'area of the wing without winglets',
+    wake: 1.75,
+    settle: 5,
+    window: 3,
+    known: () => ({}),
+    unknown: 'No published figure was found for a wing of this shape.',
   },
   {
     kind: 'solid',

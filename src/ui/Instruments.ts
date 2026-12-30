@@ -176,6 +176,8 @@ export class Instruments {
       ['beat', 'Swirls'],
       ['power', 'Power against the drag'],
       ['glide', 'Lift for each part of drag'],
+      ['trail', 'Drag from the tip swirls'],
+      ['spread', 'Swirl drag for the lift'],
       ['pressure', 'Pressure of the wind'],
     ];
     for (const [key, name] of facts) {
@@ -190,7 +192,7 @@ export class Instruments {
     }
     // not every shape has these: they wait for one that does
     for (const f of [this.side, this.first, this.second]) f.show(false);
-    for (const key of ['beat', 'power', 'glide']) this.fact(key, null);
+    for (const key of ['beat', 'power', 'glide', 'trail', 'spread']) this.fact(key, null);
     this.rough.hidden = true;
   }
 
@@ -320,6 +322,11 @@ export class Instruments {
     const p = powerText((r?.drag ?? 0) * q * area * now.speed, units);
     this.fact('power', !solid ? null : r ? `${p.number} ${p.unit}` : '–');
     this.fact('glide', r && shape.angle?.axis === 'pitch' && Math.abs(r.lift) > 0.1 && r.drag > 0.001 && shape.round >= shape.length ? figures(r.lift / r.drag) : null);
+    const swirl = r && 'swirl' in r ? r.swirl : undefined;
+    const trail = forceText((swirl ?? 0) * q * area, units);
+    this.fact('trail', swirl === undefined ? null : `${trail.number} ${trail.unit}`);
+    // near no lift there is nothing to divide by
+    this.fact('spread', swirl === undefined || Math.abs(r!.lift) < 0.1 ? null : figures(swirl / r!.lift ** 2));
     this.fact('pressure', `${figures(q * pressureIn(units).factor)} ${pressureIn(units).unit}`);
     this.moment = {
       units, solid, speed: now.speed, size: area, dragArea: !!byArea, length: shape.length, lengthName: shape.lengthName, reading: r, rate,

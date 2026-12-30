@@ -340,6 +340,19 @@ void main() {
   o = vec4((wind + dj) / (1.0 + dr), dr);
 }`;
 
+/** How fast the air goes up or down and to the sides in one cut across the wind, squared. */
+const ACROSS = `#version 300 es
+precision highp float;
+precision highp sampler3D;
+precision highp int;
+uniform sampler3D look;
+uniform int cut;
+out vec4 o;
+void main() {
+  vec2 v = texelFetch(look, ivec3(cut, ivec2(gl_FragCoord.xy)), 0).yz;
+  o = vec4(v * v, 0.0, 0.0);
+}`;
+
 /** The hub of a propeller or a rotor pushes nothing: its size, as a share of the radius. */
 const HUB = 0.12;
 /** The share of the push that falls to a cell of a disc, `r` being how far out it is, from 0 to 1 at the rim. */
@@ -500,6 +513,8 @@ export class Flow3D {
   private readonly lay: Pass;
   private readonly summer: Summer;
   private readonly probe: Probe;
+  /** what it takes to add up a cut across the wind; made when it is first asked for */
+  private across: { pass: Pass; tex: Tex; target: Target; summer: Summer } | null = null;
   private split = 1e9;
   private now = 0;
   private floored = false;
@@ -627,6 +642,26 @@ export class Flow3D {
     this.summer.collect(([x, y, z, second], step) => give(x, y, z, second, step));
   }
 
+  /**
+   * Ask for how fast the air goes across the wind in the cells of the cut at `x`, squared and added up.
+   * It is read from `look`, which has to be up to date.
+   */
+  askAcross(x: number): void {
+    const { gl, ny, nz } = this;
+    begin(gl);
+    if (!this.across) {
+      const tex = makeTexture(gl, ny, nz, { format: gl.RGBA32F });
+      this.across = { pass: new Pass(gl, ACROSS), tex, target: makeTarget(gl, [tex]), summer: new Summer(gl, ny, nz) };
+    }
+    const { pass, tex, target, summer } = this.across;
+    pass.use().set({ cut: Math.min(this.nx - 1, Math.max(0, Math.round(x))) }).textures({ look: this.look }).draw(target);
+    summer.request(tex, this.steps);
+  }
+
+  acrossed(give: (sum: number, step: number) => void): void {
+    this.across?.summer.collect(([y, z], step) => give(y + z, step));
+  }
+
   /** Ask for velocity and pressure at one cell; they arrive through `probed` a little later. */
   askAt(x: number, y: number, z: number): void {
     const layer = this.lookTargets[Math.floor(z)];
@@ -665,5 +700,11 @@ export class Flow3D {
     this.sorter.dispose();
     this.summer.dispose();
     this.probe.dispose();
+    if (this.across) {
+      gl.deleteTexture(this.across.tex.tex);
+      gl.deleteFramebuffer(this.across.target.fbo);
+      this.across.pass.dispose();
+      this.across.summer.dispose();
+    }
   }
 }

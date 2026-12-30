@@ -7,6 +7,7 @@ import { buildGolf, wheel as golfWheel, WHEEL as GOLF_WHEEL } from './golf';
 import { buildMultivan, wheel as vanWheel, WHEEL as VAN_WHEEL } from './multivan';
 import { type Loop, naca } from './outline';
 import { buildPorsche917, FRONT, frontWheel, REAR, rearWheel } from './porsche917';
+import { winglets } from './winglet';
 
 /** Something that turns: a wheel, a propeller or a rotor. In metres, in the model's axes. */
 export interface Turning {
@@ -287,16 +288,30 @@ export function cube(side: number): Model {
   return { group: shaded(group), triangles: trianglesOf(group, nothing), turning: [], move: () => {} };
 }
 
+const WING = 0x46698c;
+const TIP = 0xc9792b;
+
 /** A flat shape drawn out across the tunnel. */
-export function drawnOut(loop: Loop, span: number, color = 0x46698c): Model {
+export function drawnOut(loop: Loop, span: number, color = WING): Model {
   const shape = new THREE.Shape(loop.map(([x, y]) => new THREE.Vector2(x, y)));
   const g = new THREE.ExtrudeGeometry(shape, { depth: span, bevelEnabled: false }).translate(0, 0, -span / 2);
   const group = new THREE.Group();
   group.add(mesh([g], paint(color, 0.3, 0.1)));
   // coloured tips, where the air spills round
   const tip = (z: number) => new THREE.ExtrudeGeometry(shape, { depth: span * 0.03, bevelEnabled: false }).scale(1.004, 1.02, 1).translate(0, 0, z);
-  group.add(mesh([tip(-span / 2 - 0.002), tip(span / 2 - span * 0.03 + 0.002)], paint(0xc9792b, 0.35)));
+  group.add(mesh([tip(-span / 2 - 0.002), tip(span / 2 - span * 0.03 + 0.002)], paint(TIP, 0.35)));
   return { group: shaded(group), triangles: trianglesOf(group, nothing), turning: [], move: () => {} };
 }
 
-export const wing = (chord: number, span: number): Model => drawnOut(naca(0.04, 0.4, 0.12, 40).map(([x, y]) => [x * chord, y * chord] as const), span);
+const wingSection = (chord: number): Loop => naca(0.04, 0.4, 0.12, 40).map(([x, y]) => [x * chord, y * chord] as const);
+
+export const wing = (chord: number, span: number): Model => drawnOut(wingSection(chord), span);
+
+/** The same wing with its ends bent up. */
+export function wingWithWinglets(chord: number, span: number): Model {
+  const shape = new THREE.Shape(wingSection(chord).map(([x, y]) => new THREE.Vector2(x, y)));
+  const group = new THREE.Group();
+  group.add(mesh([new THREE.ExtrudeGeometry(shape, { depth: span, bevelEnabled: false }).translate(0, 0, -span / 2)], paint(WING, 0.3, 0.1)));
+  group.add(mesh(winglets(chord, span), paint(TIP, 0.35)));
+  return { group: shaded(group), triangles: trianglesOf(group, nothing), turning: [], move: () => {} };
+}

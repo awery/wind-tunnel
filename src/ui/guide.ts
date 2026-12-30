@@ -152,7 +152,8 @@ export const EXPERIMENTS: Experiment[] = [
     about: 'What every wing with ends leaves behind.',
     steps: [
       { do: 'A piece of wing in the wind', see: 'Smoke that passes near a tip is rolled up from below to above.', set: { shape: 'wing3', kmh: 120, angle: 12, smoke: 'lines', rake: 'level', picture: 'none', view: 'corner' } },
-      { do: 'Cut across the wake', see: 'Two swirls, red and blue, one behind each tip, turning against each other. They cost the wing part of its lift.', set: { shape: 'wing3', angle: 12, smoke: 'off', picture: 'swirl', cut: 'across', cutAt: 0.55, view: 'corner' } },
+      { do: 'Cut across the wake', see: 'Two swirls, red and blue, one behind each tip, turning against each other. They cost the wing part of its lift. Once the numbers have settled, note “Swirl drag for the lift” under “The air”.', set: { shape: 'wing3', angle: 12, smoke: 'off', picture: 'swirl', cut: 'across', cutAt: 0.55, view: 'corner' } },
+      { do: 'Bend the ends up', see: 'The same wing with winglets. The swirls are still there, but the wing pays less for them: “Swirl drag for the lift” falls by about a fifth. The drag at the top does not show it, for most of that is friction that the grid adds.', set: { shape: 'winglet', kmh: 120, angle: 12, smoke: 'off', picture: 'swirl', cut: 'across', cutAt: 0.55, view: 'corner' } },
     ],
   },
 ];
