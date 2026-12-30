@@ -40,6 +40,8 @@ const cases = [
   shape('Cyclist, drag area in m²', 'cyclist'),
   // by lifting-line theory 1 / (π × aspect ratio × 0.95 to 1)
   { ...shape('Wing with tips, 10°', 'wing3', {}, 'lift', 'spread'), known: { spread: [1 / (3 * Math.PI), 1 / (2.85 * Math.PI)] } },
+  // it must not matter how it happens to lie between the cells
+  { name: 'Wing with tips, 10°, moved between the cells', code: `api.moved('wing3')`, what: ['apart'], known: { apart: [0, 0.1] } },
   shape('Wing with winglets, 10°', 'winglet', {}, 'lift', 'spread'),
   // nothing published to hold these against, but there are limits: a spin must neither blow the grid up nor push forwards
   ...[0.5, 1, 3].map((spin) => ({ ...shape(`Spinning post, 230 km/h, ${spin}×`, 'post', { speed: kmh(230), spin }, 'drag', 'lift'), known: { drag: [0, 2], lift: [0, 4 * Math.PI] } })),
@@ -52,7 +54,7 @@ const words = process.argv.slice(2).map((w) => w.toLowerCase());
 const chosen = cases.filter((c) => !words.length || words.some((w) => c.name.toLowerCase().includes(w)));
 const { page, problems, close } = await open('tools/validate/', { port: 5297 });
 const range = (k, digits = 2) => (k ? `${+k[0].toFixed(digits)} to ${+k[1].toFixed(digits)}` : '');
-const names = { beat: 'swirls (Strouhal number)', spread: 'swirl drag for the lift' };
+const names = { beat: 'swirls (Strouhal number)', spread: 'swirl drag for the lift', apart: 'change in lift' };
 try {
   await page.waitForFunction(() => window.api);
   console.log('| Case | What | Here | Published | Off by |\n|---|---|---|---|---|');

@@ -147,14 +147,18 @@ const api = {
     });
   },
 
-  /** A shape from the catalogue, driven as the app drives it, until its numbers have settled or `patience` seconds have gone by. */
-  async drive(id: string, change: Partial<Settings> = {}, budget = 0, patience = 90) {
+  /**
+   * A shape from the catalogue, driven as the app drives it, until its numbers have settled or `patience` seconds have gone by.
+   * In the full tunnel it can be moved up by `nudge` cells.
+   */
+  async drive(id: string, change: Partial<Settings> = {}, budget = 0, nudge = 0, patience = 90) {
     const shape = shapeById(id) as SolidShape | Flat;
     const want: Settings = { ...atFirst(shape), ...change };
     let tunnel: FlatTunnel | SolidTunnel;
     if (shape.kind === 'solid') {
       const model = await shape.load();
       const box = boxFor(shape, model, budget || 240_000);
+      box.pivot[1] += nudge;
       tunnel = new SolidTunnel(gl, shape, model, box, await solidifyAside(model.triangles, box.cell, shape.skirt), want);
     } else tunnel = new FlatTunnel(gl, shape, budget || 360, want);
     const start = performance.now();
@@ -183,6 +187,18 @@ const api = {
     };
     tunnel.dispose();
     return out;
+  },
+
+  /** How much the lift changes as the shape is moved about between the cells: from the least to the most, as a share of the mean. */
+  async moved(id: string, change: Partial<Settings> = {}) {
+    const lift: number[] = [];
+    let settled = 1;
+    for (const nudge of [0, 0.25, 0.5, 0.75]) {
+      const r = await api.drive(id, change, 0, nudge);
+      lift.push(r.lift);
+      settled = Math.min(settled, r.settled);
+    }
+    return { apart: (Math.max(...lift) - Math.min(...lift)) / mean(lift), settled };
   },
 };
 (window as unknown as { api: typeof api }).api = api;

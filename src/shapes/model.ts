@@ -5,9 +5,9 @@ import { bikeWheel, buildCyclist, WHEEL as BIKE_WHEEL } from './cyclist';
 import { buildEx30, wheel as ex30Wheel, WHEEL as EX30_WHEEL } from './ex30';
 import { buildGolf, wheel as golfWheel, WHEEL as GOLF_WHEEL } from './golf';
 import { buildMultivan, wheel as vanWheel, WHEEL as VAN_WHEEL } from './multivan';
-import { type Loop, naca } from './outline';
+import { type Loop, naca, tailSlope } from './outline';
 import { buildPorsche917, FRONT, frontWheel, REAR, rearWheel } from './porsche917';
-import { winglets } from './winglet';
+import { wingletTail, winglets } from './winglet';
 
 /** Something that turns: a wheel, a propeller or a rotor. In metres, in the model's axes. */
 export interface Turning {
@@ -18,12 +18,20 @@ export interface Turning {
   half: number;
 }
 
+/** A point on the tail of a wing, in metres, and the way that is at right angles to where the tail points and to the tail itself. */
+export interface Tail {
+  at: V3;
+  across: V3;
+}
+
 /** A solid shape as it is drawn, and as the air meets it. The nose is at -x, y is up. */
 export interface Model {
   group: THREE.Group;
   /** nine numbers for each triangle, m */
   triangles: Float32Array;
   turning: Turning[];
+  /** the tail of a wing from one end to the other, where the air has to leave it: see flow3d.ts */
+  tail?: Tail[];
   /**
    * Put what moves where it is after this many metres of road, with the ball turned by
    * `spin` and rotors by `turns`, radians.
@@ -305,7 +313,10 @@ export function drawnOut(loop: Loop, span: number, color = WING): Model {
 
 const wingSection = (chord: number): Loop => naca(0.04, 0.4, 0.12, 40).map(([x, y]) => [x * chord, y * chord] as const);
 
-export const wing = (chord: number, span: number): Model => drawnOut(wingSection(chord), span);
+/** The tail of a level wing with that section, from left to right. */
+const wingTail = (chord: number, span: number): Tail[] => [-1, 1].map((side) => ({ at: [0.75 * chord, 0, (side * span) / 2], across: [-tailSlope(0.04, 0.4), 1, 0] }));
+
+export const wing = (chord: number, span: number): Model => ({ ...drawnOut(wingSection(chord), span), tail: wingTail(chord, span) });
 
 /** The same wing with its ends bent up. */
 export function wingWithWinglets(chord: number, span: number): Model {
@@ -313,5 +324,5 @@ export function wingWithWinglets(chord: number, span: number): Model {
   const group = new THREE.Group();
   group.add(mesh([new THREE.ExtrudeGeometry(shape, { depth: span, bevelEnabled: false }).translate(0, 0, -span / 2)], paint(WING, 0.3, 0.1)));
   group.add(mesh(winglets(chord, span), paint(TIP, 0.35)));
-  return { group: shaded(group), triangles: trianglesOf(group, nothing), turning: [], move: () => {} };
+  return { group: shaded(group), triangles: trianglesOf(group, nothing), turning: [], tail: [...wingletTail(chord, span, -1).reverse(), ...wingletTail(chord, span, 1)], move: () => {} };
 }

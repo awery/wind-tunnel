@@ -252,6 +252,7 @@ export class SolidTunnel {
       pivot,
       turn: this.turn,
       spinners,
+      tail: this.model.tail?.map(({ at, across }) => ({ at: at.map((v) => v / cell) as [number, number, number], across })),
       floored: this.shape.floor !== undefined,
       split: this.shape.split === undefined ? undefined : pivot[0] + this.shape.split / cell,
     });

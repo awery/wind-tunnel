@@ -9,6 +9,8 @@ const TEXTURES = 5;
 export const THINNEST_3D = 0.0013;
 /** How many wheels, propellers and rotors a body can have. */
 export const MAX_SPINNERS = 14;
+/** Of how many points the tail of a wing can be made. */
+export const MAX_TAIL = 16;
 
 /**
  * The cells of the box, slice by slice side by side in flat textures: WebGL can draw into
@@ -145,6 +147,21 @@ vec4 sliding(ivec3 p, float s, float gone) {
   float held = min(1.0, friction * y / (thin * v));
   float share = (1.0 - held) * (1.0 - gone);
   return vec4(share * along, share);
+}
+
+/**
+ * The air leaves a wing the way its tail points, and that is what settles how much the wing lifts (Kutta). On the grid the tail
+ * is a cell thick and round, and air that may slide would slip round it, more or less so as it happens to lie between
+ * the cells. So the air near the tail is pushed until none of it goes across that way. This is the push, for air of which
+ * \`moving\` arrives; the geometry says where the tail is, and which way is across.
+ */
+vec3 leaving(vec4 g, vec3 moving) {
+  float held = layered() ? fract(g.y) / 0.4 : 0.0;
+  if (held == 0.0) return vec3(0.0);
+  vec3 across = vec3(g.zw, 1.0 - abs(g.z) - abs(g.w));
+  if (across.z < 0.0) across.xy = (1.0 - abs(across.yx)) * vec2(across.x < 0.0 ? -1.0 : 1.0, across.y < 0.0 ? -1.0 : 1.0);
+  across = turn * normalize(across);
+  return -min(held, 1.0) * dot(moving, across) * across;
 }
 
 /** Whether this bit of the wall belongs to a wheel that turns. */
@@ -285,6 +302,7 @@ void main() {
     }
   } else {
     bool near = g.y > 0.5 && g.y < 1.5;
+    vec3 moving = wind;
     f[0] = amount(0, p);
     if (near) gone = letting(p);
     vec4 slide = near ? sliding(p, g.x, gone) : vec4(0.0);
@@ -292,17 +310,18 @@ void main() {
     for (int i = 1; i < ${N}; i++) {
       vec4 there = near ? behind(p - C[i]) : vec4(1.0);
       f[i] = there.x < 0.0 ? returning(i, p, g.x, there, slide, rolls) : arriving(i, p);
+      moving += vec3(C[i]) * f[i];
     }
     // next to a wall there is no room for eddies
     float eddies = near ? 0.0 : smag;
-    vec3 push = g.y > 2.5 ? turn * vec3(g.zw, 0.0) : vec3(0.0);
+    vec3 push = g.y > 2.5 && g.y < 3.5 ? turn * vec3(g.zw, 0.0) : leaving(g, moving);
 ${SETTLE}
   }
 ${KEEP}
   o4.w = gone * SCALE;
 }`;
 
-/** The push of the air on the body, cell by cell; in the last channel x once more, for what lies behind the dividing plane. */
+/** The push of the air on the body, cell by cell, and with it what holds the air to the tail of a wing; in the last channel x once more, for what lies behind the dividing plane. */
 const FORCE = `${COMMON}
 uniform float split;
 out vec4 o;
@@ -311,9 +330,20 @@ void main() {
   ivec3 p = cell(at);
   o = vec4(0.0);
   vec4 g = texelFetch(geo, at, 0);
-  if (p.z >= SIZE.z || g.y < 0.5 || g.y > 1.5) return;
-  vec4 slide = sliding(p, g.x, texelFetch(f4, at, 0).w / SCALE);
-  vec3 rolls = rim(p, g.x);
+  bool near = g.y > 0.5 && g.y < 1.5;
+  if (p.z >= SIZE.z || !(near || g.y > 3.5)) return;
+  vec4 slide = near ? sliding(p, g.x, texelFetch(f4, at, 0).w / SCALE) : vec4(0.0);
+  vec3 rolls = near ? rim(p, g.x) : vec3(0.0);
+  if (fract(g.y) > 0.0) {
+    vec3 moving = wind;
+    for (int i = 1; i < ${N}; i++) {
+      vec4 there = near ? behind(p - C[i]) : vec4(1.0);
+      moving += vec3(C[i]) * (there.x < 0.0 ? returning(i, p, g.x, there, slide, rolls) : arriving(i, p));
+    }
+    vec3 push = -leaving(g, moving);
+    o += vec4(push, float(p.x) > split ? push.x : 0.0);
+  }
+  if (!near) return;
   for (int i = 1; i < ${N}; i++) {
     vec4 wall = behind(p - C[i]);
     if (wall.x >= 0.0) continue;
@@ -373,10 +403,16 @@ uniform int spinners;
 uniform bool floored;
 uniform vec4 spinAt[${MAX_SPINNERS}];
 uniform vec4 spinHow[${MAX_SPINNERS}];
+/** the tail of a wing, point by point, and which way is across it there, in the body's axes */
+uniform int tails;
+uniform vec4 tailAt[${MAX_TAIL}];
+uniform vec4 tailAcross[${MAX_TAIL}];
 out vec4 o;
 const ivec3 SIZE = ivec3(NX, NY, NZ);
 const int COLS = NCOLS;
 const float HUB = ${num(HUB)};
+/** how far from the tail the air is held to it, cells: enough for a few cells to share it, wherever the tail lies */
+const float HOLDS = 2.5;
 vec3 b;
 float distanceTo(vec3 p) {
   b = (p - pivot) * turn;
@@ -425,7 +461,24 @@ void main() {
       if (abs(a.x) < how.y && r < 1.0 && r > HUB) { kind = 3.0; move = how.z * (1.0 - r * r * r * r) * (how.x < 1.5 ? vec2(1.0, 0.0) : vec2(0.0, -1.0)); }
     }
   }
-  o = vec4(clamp(s, -60.0, 60.0), kind, move);
+  // how much the air is held goes behind the point, and which way is across into the channels that are left
+  float held = 0.0;
+  if (kind < 1.5) {
+    float nearest = HOLDS;
+    vec3 across = vec3(0.0);
+    for (int i = 0; i < tails - 1; i++) {
+      vec3 on = tailAt[i + 1].xyz - tailAt[i].xyz, d = here - tailAt[i].xyz;
+      float along = clamp(dot(d, on) / dot(on, on), 0.0, 1.0), r = length(d - along * on);
+      if (r < nearest) { nearest = r; across = mix(tailAcross[i].xyz, tailAcross[i + 1].xyz, along); }
+    }
+    held = 1.0 - smoothstep(0.0, HOLDS, nearest);
+    if (held > 0.0) {
+      if (kind == 0.0) kind = 4.0;
+      across /= abs(across.x) + abs(across.y) + abs(across.z);
+      move = across.z < 0.0 ? (1.0 - abs(across.yx)) * vec2(across.x < 0.0 ? -1.0 : 1.0, across.y < 0.0 ? -1.0 : 1.0) : across.xy;
+    }
+  }
+  o = vec4(clamp(s, -60.0, 60.0), kind + 0.4 * held, move);
   gl_FragDepth = kind > 0.0 || (floored && (c.y == 0 || c.y == SIZE.y - 1)) ? 0.25 : 0.75;
 }`;
 
@@ -451,6 +504,8 @@ export interface Body3D {
   /** column by column, from the body's axes to the tunnel's */
   turn: number[];
   spinners: Spinner3D[];
+  /** the tail of a wing from one end to the other, cells, in the body's axes; `across` is at right angles to the way it points */
+  tail?: { at: [number, number, number]; across: [number, number, number] }[];
   /** whether the tunnel has a floor */
   floored: boolean;
   /** where one body ends and a second begins, cells from the start of the tunnel */
@@ -593,9 +648,16 @@ export class Flow3D {
       at.set([...s.at, s.radius], i * 4);
       how.set([s.kind === 'wheel' ? 0 : s.kind === 'propeller' ? 1 : 2, s.half, s.value, 0], i * 4);
     });
+    const tail = (body.tail ?? []).slice(0, MAX_TAIL);
+    const tailAt = new Float32Array(4 * MAX_TAIL);
+    const tailAcross = new Float32Array(4 * MAX_TAIL);
+    tail.forEach((t, i) => {
+      tailAt.set(t.at, i * 4);
+      tailAcross.set(t.across, i * 4);
+    });
     this.lay
       .use()
-      .set({ corner: body.corner, sides: body.sides, pivot: body.pivot, turn: body.turn, scale: body.scale, floored: body.floored ? 1 : 0, spinners: spinners.length, spinAt: at, spinHow: how })
+      .set({ corner: body.corner, sides: body.sides, pivot: body.pivot, turn: body.turn, scale: body.scale, floored: body.floored ? 1 : 0, spinners: spinners.length, spinAt: at, spinHow: how, tails: tail.length, tailAt, tailAcross })
       .textures({ shape: body.distance });
     this.sorter.mark(() => this.lay.draw(this.geometryTarget));
   }

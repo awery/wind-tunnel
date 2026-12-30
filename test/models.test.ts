@@ -1,5 +1,6 @@
 import { BoxGeometry, type BufferGeometry, Euler, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, type Object3D, Quaternion, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
+import { MAX_TAIL } from '../src/flow/flow3d';
 import { divide } from '../src/shapes/bodywork';
 import { type Solid, SOLIDS } from '../src/shapes/catalogue';
 import { backToBack, ex30, fromScene, golf, type Model, multivan, porsche917, type Turning, wing, wingWithWinglets } from '../src/shapes/model';
@@ -72,6 +73,30 @@ describe('the models', () => {
     for (const g of winglets(1, 3)) {
       expect(volume(g)).toBeGreaterThan(0.02);
       expect(volume(g)).toBeLessThan(0.04);
+    }
+  });
+
+  it.each([['wing', wing(1, 3)], ['wing with winglets', wingWithWinglets(1, 3)]] as const)('knows where the tail of the %s runs, and which way it points', (_, { tail, triangles }) => {
+    expect(tail!.length).toBeGreaterThan(1);
+    expect(tail!.length).toBeLessThanOrEqual(MAX_TAIL);
+    const { lo, hi } = boundsOf(triangles);
+    expect(tail![0].at[2]).toBeCloseTo(lo[2], 1);
+    expect(tail![tail!.length - 1].at[2]).toBeCloseTo(hi[2], 1);
+    for (const [i, { at, across }] of tail!.entries()) {
+      // there is a corner of the model there, and none further back
+      let nearest = Infinity;
+      for (let k = 0; k < triangles.length; k += 3) nearest = Math.min(nearest, Math.hypot(triangles[k] - at[0], triangles[k + 1] - at[1], triangles[k + 2] - at[2]));
+      expect(nearest).toBeLessThan(0.02);
+      expect(at[0]).toBeCloseTo(hi[0], 2);
+      // the middle of the wing slopes down to its tail, and across is at right angles to that, and to the tail itself
+      expect(across[0]).toBeCloseTo(0.133, 2);
+      expect(Math.hypot(across[1], across[2])).toBeCloseTo(1);
+      const next = tail![i + 1];
+      if (next) {
+        const along = new Vector3(...next.at).sub(new Vector3(...at)).normalize();
+        const way = new Vector3(...across).add(new Vector3(...next.across)).normalize();
+        expect(Math.abs(along.dot(way))).toBeLessThan(0.01);
+      }
     }
   });
 

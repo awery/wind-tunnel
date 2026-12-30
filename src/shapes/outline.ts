@@ -158,6 +158,9 @@ export function naca(camber: number, at: number, thickness: number, n = 80): Loo
   return [...lower.reverse(), ...upper.slice(1, -1)];
 }
 
+/** How steeply the middle line of such a section leaves its tail. */
+export const tailSlope = (camber: number, at: number): number => (-2 * camber) / (1 - at);
+
 export function turned(loop: Loop, angle: number, about: Point = [0, 0]): Loop {
   const c = Math.cos(angle);
   const s = Math.sin(angle);
